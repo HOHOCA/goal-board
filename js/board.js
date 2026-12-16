@@ -6266,5 +6266,11 @@ GB.Board = (function () {
     });
   }
 
-  return { init: init, open: open, syncSwitcher: syncSwitcher, closeMenu: closeMenu, closeBoardMore: closeBoardMore, closeCardMenus: closeCardMenus, closeColMenus: closeColMenus, closeTableColsMenu: closeTableColsMenu, startRename: startRename, refreshPeopleEditors: refreshPeopleEditors };
+  function refresh() {
+    const board = document.getElementById("viewBoard");
+    if (!board || board.hidden) return;
+    render();
+  }
+
+  return { init: init, open: open, syncSwitcher: syncSwitcher, closeMenu: closeMenu, closeBoardMore: closeBoardMore, closeCardMenus: closeCardMenus, closeColMenus: closeColMenus, closeTableColsMenu: closeTableColsMenu, startRename: startRename, refreshPeopleEditors: refreshPeopleEditors, refresh: refresh };
 })();

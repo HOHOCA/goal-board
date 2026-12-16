@@ -342,7 +342,8 @@ window.GB = {
             projectId: p.id,
             projectName: p.name,
             goalId: g.id,
-            goalText: g.text || "未命名"
+            goalText: g.text || "未命名",
+            done: !!(g && g.done)
           });
         }
       });
@@ -388,20 +389,32 @@ window.GB = {
     return true;
   },
 
-  removePerson: function (id) {
+  removePerson: function (id, opts) {
     const key = String(id || "");
     if (!this.personById(key)) return { ok: false, reason: "missing" };
     const used = this.personUsage(key);
-    if (used.length) return { ok: false, reason: "in-use", used: used };
-    this.state.people = this.people().filter(function (p) { return p.id !== key; });
+    const open = used.filter(function (hit) { return !hit.done; });
+    if (open.length) return { ok: false, reason: "in-use", used: open };
+    const finished = used.filter(function (hit) { return hit.done; });
+    if (finished.length && !(opts && opts.dropFinished)) {
+      return { ok: false, reason: "finished-only", used: finished };
+    }
     const self = this;
+    if (finished.length) {
+      (this.state.projects || []).forEach(function (p) {
+        (p.goals || []).forEach(function (g) {
+          if (g && g.done) self.removeAssignee(g, key);
+        });
+      });
+    }
+    this.state.people = this.people().filter(function (p) { return p.id !== key; });
     (this.state.projects || []).forEach(function (p) {
       p.peopleIds = self.normalizeIdList(p.peopleIds, null).filter(function (x) { return x !== key; });
       p.defaultPeopleIds = self.normalizeIdList(p.defaultPeopleIds, null).filter(function (x) { return x !== key; });
       self.syncProjectRoleCounts(p);
     });
     this.save();
-    return { ok: true };
+    return { ok: true, dropped: finished.length };
   },
 
   setProjectPeople: function (project, peopleIds, defaultPeopleIds) {

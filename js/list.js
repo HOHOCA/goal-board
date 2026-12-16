@@ -573,10 +573,22 @@ GB.People = (function () {
         del.type = "button";
         del.className = "danger";
         del.textContent = "删除";
-        del.addEventListener("click", function () {
-          const result = GB.removePerson(person.id);
+        del.addEventListener("click", async function () {
+          let result = GB.removePerson(person.id);
+          if (result.reason === "finished-only") {
+            const n = (result.used || []).length;
+            const ok = await GB.UI.confirm({
+              title: "删除" + person.name,
+              lead: person.name + "只剩 " + n + " 条已完成。删掉后，这些记录里不再出现他。",
+              ok: "删除",
+              danger: true
+            });
+            if (!ok) return;
+            result = GB.removePerson(person.id, { dropFinished: true });
+          }
           if (result.ok) {
             paint();
+            if (GB.Board && GB.Board.refresh) GB.Board.refresh();
             return;
           }
           if (result.reason === "in-use") {
