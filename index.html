@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="按月份排目标、看法定工作日与甘特的本地排期看板。" />
+  <meta name="color-scheme" content="light" />
+  <title>目标看板</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css?v=20261216a" />
+</head>
+<body>
+  <a class="skip-link" href="#viewList" id="skipLink">跳到内容</a>
+
+  <main class="view view-list active" id="viewList" tabindex="-1">
+    <header>
+      <div class="list-brand">
+        <h1>目标看板</h1>
+        <p class="list-tagline">项目排期和个人安排分开 · 本地保存</p>
+      </div>
+      <nav class="header-actions" aria-label="项目操作">
+        <button type="button" class="icon-btn" id="archivedBtn" hidden>已归档</button>
+        <button type="button" class="icon-btn primary" id="newProjectBtn">新建项目</button>
+        <button type="button" class="icon-btn" id="peopleBtn">人员</button>
+        <div class="header-more" id="listMore">
+          <button type="button" class="icon-btn icon-only" id="listMoreBtn" data-icon="dots-three" aria-label="更多" aria-haspopup="true" aria-expanded="false"></button>
+          <div class="proj-menu" id="listMoreMenu" hidden>
+            <button type="button" id="exportAllBtn">导出全部</button>
+            <button type="button" id="importAllBtn">导入全部</button>
+          </div>
+        </div>
+        <input type="file" id="importAllFile" accept="application/json,.json" hidden />
+      </nav>
+    </header>
+    <div class="list-body">
+      <div class="project-grid" id="projectGrid"></div>
+      <div id="archivedWrap" hidden>
+        <h2 class="list-section">已归档</h2>
+        <div class="project-grid" id="archivedGrid"></div>
+      </div>
+    </div>
+  </main>
+
+  <main class="view view-board" id="viewBoard" hidden tabindex="-1">
+    <header class="board-header">
+      <div class="board-header-row board-header-primary">
+        <nav class="board-nav" aria-label="项目">
+          <button type="button" class="icon-btn icon-only" id="backBtn" data-icon="caret-left" title="返回全部项目" aria-label="返回全部项目"></button>
+          <div class="proj-switch" id="projSwitch">
+            <button type="button" class="proj-btn" id="projBtn" aria-haspopup="listbox" aria-expanded="false">
+              <span class="proj-dot" id="projDot" hidden></span>
+              <span class="name" id="projName">项目</span>
+              <span class="caret" data-icon="caret-down" aria-hidden="true"></span>
+            </button>
+            <div class="proj-menu" id="projMenu" role="listbox"></div>
+          </div>
+        </nav>
+        <label class="board-search">
+          <span class="search-glyph" data-icon="magnifying-glass" aria-hidden="true"></span>
+          <input id="boardSearch" type="search" placeholder="搜索目标、备注" autocomplete="off" maxlength="80" />
+        </label>
+        <div class="header-more" id="personalExport" hidden>
+          <button type="button" class="icon-btn" id="personalImportBtn">导入</button>
+          <input type="file" id="personalImportFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
+          <button type="button" class="icon-btn" id="personalExportBtn" aria-haspopup="true" aria-expanded="false">导出</button>
+          <div class="proj-menu" id="personalExportMenu" hidden>
+            <button type="button" id="exportPersonalExcel">Excel</button>
+            <button type="button" id="exportPersonalMd">Markdown</button>
+          </div>
+        </div>
+        <div class="header-more" id="boardMore">
+          <button type="button" class="icon-btn icon-only" id="boardMoreBtn" data-icon="dots-three" aria-label="更多" aria-haspopup="true" aria-expanded="false"></button>
+          <div class="proj-menu" id="boardMoreMenu" hidden>
+            <button type="button" id="projectDefaultsBtn">项目设置</button>
+            <button type="button" id="peopleRosterBtn">人员花名册</button>
+            <div class="sep"></div>
+            <button type="button" id="importBtn">导入 Excel</button>
+            <button type="button" id="exportBtn">导出 Excel</button>
+          </div>
+          <input type="file" id="importFile" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden />
+        </div>
+      </div>
+      <div class="board-header-row board-header-tools">
+        <div class="layout-switch" id="layoutSwitch" role="tablist" aria-label="视图">
+          <button type="button" class="layout-btn on" id="layoutCards" role="tab" aria-selected="true">月份</button>
+          <button type="button" class="layout-btn" id="layoutTable" role="tab" aria-selected="false">表格</button>
+          <button type="button" class="layout-btn" id="layoutPipe" role="tab" aria-selected="false">环节</button>
+          <button type="button" class="layout-btn" id="layoutGantt" role="tab" aria-selected="false">甘特</button>
+        </div>
+        <div class="year-cluster" id="yearCluster">
+          <div class="year" id="yearNav">
+            <button type="button" class="icon-only" id="prevYear" data-icon="caret-left" aria-label="上一年"></button>
+            <strong id="yearLabel" role="button" tabindex="0" title="显示该年全部月份">2026</strong>
+            <button type="button" class="icon-only" id="nextYear" data-icon="caret-right" aria-label="下一年"></button>
+          </div>
+          <button type="button" class="icon-btn now-btn" id="nowBtn">本月</button>
+        </div>
+        <div class="gantt-zoom" id="ganttZoomNav">
+          <button type="button" class="icon-only" id="ganttZoomOut" data-icon="minus" aria-label="缩小时间轴" title="缩小 · Ctrl+滚轮"></button>
+          <button type="button" class="icon-only" id="ganttZoomIn" data-icon="plus" aria-label="放大时间轴" title="放大 · Ctrl+滚轮"></button>
+        </div>
+      </div>
+    </header>
+    <div class="board" id="board"></div>
+    <div class="gantt-wrap" id="ganttWrap"></div>
+    <div class="table-bar" id="tableBar">
+      <div class="table-filters" id="tableFilters">
+        <button type="button" class="filter-chip" data-filter="overdue">逾期</button>
+        <button type="button" class="filter-chip on" data-filter="thisMonth">本月</button>
+        <button type="button" class="filter-chip" data-filter="unscheduled">未排日</button>
+        <button type="button" class="filter-chip" data-filter="noUrl">无需求链接</button>
+        <button type="button" class="filter-chip on" data-filter="undone">未完成</button>
+      </div>
+      <div class="table-cols" id="tableCols">
+        <button type="button" class="filter-chip" id="tableColsBtn" aria-haspopup="true" aria-expanded="false">字段</button>
+        <div class="table-cols-menu" id="tableColsMenu" hidden></div>
+      </div>
+      <span class="table-meta" id="tableMeta"></span>
+    </div>
+    <div class="table-wrap" id="tableWrap">
+      <table class="goal-table" id="goalTable">
+        <thead id="goalTableHead"></thead>
+        <tbody id="goalTableBody"></tbody>
+      </table>
+    </div>
+    <form class="table-add" id="tableAddForm">
+      <span class="table-add-spacer table-add-drag-spacer" aria-hidden="true"></span>
+      <span class="table-add-spacer" aria-hidden="true"></span>
+      <input id="tableAddInput" type="text" placeholder="写一条目标，回车添加" autocomplete="off" maxlength="200" />
+      <div id="tableAddMonth"></div>
+      <button type="submit" hidden>添加</button>
+    </form>
+  </main>
+
+  <div class="dialog-backdrop" id="parallelDialog" hidden>
+    <div class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="parallelTitle" tabindex="-1">
+      <h2 id="parallelTitle">项目设置</h2>
+      <div class="dialog-body">
+        <section class="dialog-block">
+          <h3>本项目人员</h3>
+          <p class="dialog-lead">勾选本项目可用人员；「默认」会带到新建目标。</p>
+          <div id="projectPeopleEditor"></div>
+        </section>
+        <section class="dialog-block">
+          <h3>工作日历</h3>
+          <p class="dialog-lead">点选日期切换上班/休息，可恢复法定；仅影响本项目排期。</p>
+          <div id="calendarEditor"></div>
+        </section>
+        <section class="dialog-block">
+          <h3>环节 / 甘特色</h3>
+          <p class="dialog-lead">环节列与甘特条共用此配色；卡片颜色仍单独标记。</p>
+          <div id="roleColorEditor"></div>
+        </section>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn now-btn" id="parallelDialogDone">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="peopleDialog" hidden>
+    <div class="dialog people-dialog" role="dialog" aria-modal="true" aria-labelledby="peopleTitle">
+      <h2 id="peopleTitle">人员花名册</h2>
+      <p class="dialog-lead">全看板共用；各项目再勾选实际参与人员。</p>
+      <div id="peopleEditor"></div>
+      <form class="people-add" id="peopleAddForm">
+        <input type="text" id="peopleAddName" placeholder="姓名" maxlength="20" autocomplete="off" />
+        <select id="peopleAddRole" aria-label="角色"></select>
+        <button type="submit" class="icon-btn now-btn">添加</button>
+      </form>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn now-btn" id="peopleDialogDone">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="createDialog" hidden>
+    <form class="dialog" id="createForm" role="dialog" aria-modal="true" aria-labelledby="createTitle">
+      <h2 id="createTitle">新建项目</h2>
+      <label class="field">
+        <span>项目名称</span>
+        <input type="text" id="createName" name="name" placeholder="例如：Q3 增长专项" autocomplete="off" maxlength="80" />
+      </label>
+      <label class="check-line">
+        <input type="checkbox" id="createPersonal" />
+        <span>个人安排：按分类记事项，不排月份、人员。后装这类排期不要勾。</span>
+      </label>
+      <p class="field-error" id="createError" hidden role="alert">请填写项目名称</p>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn" id="createCancel">取消</button>
+        <button type="submit" class="icon-btn now-btn">创建</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="dialog-backdrop" id="confirmDialog" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmLead">
+      <h2 id="confirmTitle">确认</h2>
+      <p class="dialog-lead" id="confirmLead"></p>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn" id="confirmCancel">取消</button>
+        <button type="button" class="icon-btn danger-btn" id="confirmExtra" hidden>连内容一起删除</button>
+        <button type="button" class="icon-btn now-btn" id="confirmOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="noticeDialog" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="noticeTitle" aria-describedby="noticeLead">
+      <h2 id="noticeTitle">提示</h2>
+      <p class="dialog-lead" id="noticeLead"></p>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn now-btn" id="noticeOk">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/storage.js?v=20261216a"></script>
+  <script src="js/icons.js?v=20261130a"></script>
+  <script src="js/ui.js?v=20261215j"></script>
+  <script src="js/calendar.js"></script>
+  <script src="js/excel.js?v=20261215l"></script>
+  <script src="js/list.js?v=20261215n"></script>
+  <script src="js/board.js?v=20261216a"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
