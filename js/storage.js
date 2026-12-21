@@ -993,6 +993,7 @@ window.GB = {
       nextAction: this.parseLine(g && g.nextAction, 80),
       waitingOn: this.parseLine(g && g.waitingOn, 40),
       followUpDate: this.parseDate(g && g.followUpDate),
+      followDaily: !this.parseDate(g && g.followUpDate) && !!(g && g.followDaily),
       category: this.parseCategory(g && g.category),
       order: typeof (g && g.order) === "number" ? g.order : i
     };
@@ -1164,6 +1165,7 @@ window.GB = {
           note: row.note || "",
           waitingOn: row.waitingOn || "",
           followUpDate: row.followUpDate || "",
+          followDaily: false,
           nextAction: "",
           category: row.category,
           order: i
@@ -1694,6 +1696,7 @@ window.GB = {
         done: done,
         overdue: goals.filter(function (g) { return !g.done && g.followUpDate && g.followUpDate < today; }).length,
         dueWeek: goals.filter(function (g) { return !g.done && g.followUpDate && g.followUpDate <= weekEnd; }).length,
+        daily: goals.filter(function (g) { return !g.done && g.followDaily; }).length,
         thisMonth: 0,
         nextMonth: null,
         total: total

@@ -127,6 +127,7 @@ GB.Board = (function () {
       nextAction: g.nextAction || "",
       waitingOn: g.waitingOn || "",
       followUpDate: g.followUpDate || "",
+      followDaily: !!g.followDaily && !g.followUpDate,
       category: g.category || "",
       order: g.order
     };
@@ -155,6 +156,7 @@ GB.Board = (function () {
       nextAction: "",
       waitingOn: "",
       followUpDate: "",
+      followDaily: false,
       category: "",
       order: order
     };
@@ -1303,7 +1305,9 @@ GB.Board = (function () {
       const shortWait = g.waitingOn.length > 10 ? g.waitingOn.slice(0, 10) + "…" : g.waitingOn;
       flags.appendChild(makeFlag("wait", "依赖 " + g.waitingOn, "", "依赖 " + shortWait));
     }
-    if (g.followUpDate && !g.done) {
+    if (g.followDaily && !g.done) {
+      flags.appendChild(makeFlag("follow", "每天跟进", "", "每天"));
+    } else if (g.followUpDate && !g.done) {
       const late = todayIso() > g.followUpDate;
       const when = formatDateShort(g.followUpDate);
       const followFlag = makeFlag("follow", late ? "跟进已过 " + when : "跟进 " + when, "", (late ? "逾期 " : "跟 ") + when);
@@ -1679,7 +1683,22 @@ GB.Board = (function () {
     return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
   }
 
-  function makeDatePicker(onCommit, onLayout, emptyLabel) {
+  function followChoice(g) {
+    if (g && g.followDaily && !g.followUpDate) return "daily";
+    return (g && g.followUpDate) || "";
+  }
+
+  function applyFollowChoice(g, value) {
+    if (value === "daily") {
+      g.followDaily = true;
+      g.followUpDate = "";
+      return;
+    }
+    g.followDaily = false;
+    g.followUpDate = GB.parseDate(value);
+  }
+
+  function makeDatePicker(onCommit, onLayout, emptyLabel, allowDaily) {
     const blank = emptyLabel || "选择日期";
     const wrap = document.createElement("div");
     wrap.className = "date-picker";
@@ -1712,7 +1731,10 @@ GB.Board = (function () {
     let selected = "";
 
     function paintField() {
-      if (selected) {
+      if (selected === "daily") {
+        field.textContent = "每天";
+        field.classList.remove("is-placeholder");
+      } else if (selected) {
         field.textContent = formatDateShort(selected);
         field.classList.remove("is-placeholder");
       } else {
@@ -1744,7 +1766,7 @@ GB.Board = (function () {
 
     function commitDate(val) {
       selected = val;
-      if (val) {
+      if (val && val !== "daily") {
         viewY = parseInt(val.slice(0, 4), 10);
         viewM = parseInt(val.slice(5, 7), 10);
       }
@@ -1796,11 +1818,14 @@ GB.Board = (function () {
       const todayKey = toIso(today.getFullYear(), today.getMonth() + 1, today.getDate());
       const jumps = document.createElement("div");
       jumps.className = "date-pop-jumps";
-      [
+      const jumpItems = [];
+      if (allowDaily) jumpItems.push({ label: "每天", iso: "daily", meta: "每天跟进" });
+      jumpItems.push(
         { label: "今天", iso: todayKey },
         { label: "明天", iso: addIsoDays(todayKey, 1) },
         { label: "下周一", iso: nextMondayIso(todayKey) }
-      ].forEach(function (jump) {
+      );
+      jumpItems.forEach(function (jump) {
         if (jump.label === "下周一" && jump.iso === addIsoDays(todayKey, 1)) return;
         const btn = document.createElement("button");
         btn.type = "button";
@@ -1809,7 +1834,7 @@ GB.Board = (function () {
         name.textContent = jump.label;
         const meta = document.createElement("span");
         meta.className = "meta";
-        meta.textContent = formatDateShort(jump.iso) + " " + weekdayName(jump.iso);
+        meta.textContent = jump.meta || (formatDateShort(jump.iso) + " " + weekdayName(jump.iso));
         btn.append(name, meta);
         btn.addEventListener("click", function (e) {
           e.stopPropagation();
@@ -1898,8 +1923,8 @@ GB.Board = (function () {
     return {
       el: wrap,
       set: function (month, iso) {
-        selected = GB.parseDate(iso);
-        if (selected) {
+        selected = iso === "daily" && allowDaily ? "daily" : GB.parseDate(iso);
+        if (selected && selected !== "daily") {
           viewY = parseInt(selected.slice(0, 4), 10);
           viewM = parseInt(selected.slice(5, 7), 10);
         } else {
@@ -2872,7 +2897,7 @@ GB.Board = (function () {
         text: g.text || "",
         category: g.category || "未分类",
         waitingOn: g.waitingOn || "",
-        followUpDate: g.followUpDate || "",
+        followUpDate: g.followDaily ? "每天" : (g.followUpDate || ""),
         note: g.note || "",
         done: !!g.done
       };
@@ -3126,8 +3151,8 @@ GB.Board = (function () {
       else closeMenu();
     });
     const follow = makeDatePicker(function (iso) {
-      quickAddFollowUp = GB.parseDate(iso);
-    }, null, "跟进日");
+      quickAddFollowUp = iso === "daily" ? "daily" : GB.parseDate(iso);
+    }, null, "跟进日", true);
     follow.el.classList.add("quick-add-date");
     follow.set("", quickAddFollowUp);
     const followField = follow.el.querySelector(".date-picker-field");
@@ -3185,12 +3210,11 @@ GB.Board = (function () {
       const text = input.value.replace(/\s+/g, " ").trim();
       if (!text) return;
       const category = quickAddCategory;
-      const followUpDate = GB.parseDate(quickAddFollowUp);
       delete catFolded[category || ""];
       const maxOrder = goals.reduce(function (m, g) { return Math.max(m, g.order || 0); }, 0);
       const g = blankGoal(text, null, maxOrder + 1);
       g.category = category;
-      g.followUpDate = followUpDate;
+      applyFollowChoice(g, quickAddFollowUp);
       quickAddFollowUp = "";
       goals.push(g);
       if (searchQuery.trim() && !matchesSearch(g)) {
@@ -3280,29 +3304,39 @@ GB.Board = (function () {
 
   function makeDueStrip() {
     const day = todayIso();
-    const items = goals.filter(function (g) {
+    const dated = goals.filter(function (g) {
       return !g.done && g.followUpDate && matchesSearch(g);
     }).sort(function (a, b) {
       return a.followUpDate < b.followUpDate ? -1 : a.followUpDate > b.followUpDate ? 1 : 0;
     });
-    if (!items.length) return null;
+    const daily = sortGoals(goals.filter(function (g) {
+      return !g.done && g.followDaily && matchesSearch(g);
+    }));
+    if (!dated.length && !daily.length) return null;
     const wrap = document.createElement("section");
     wrap.className = "due-strip";
     const head = document.createElement("h2");
     head.textContent = "到期要跟";
     const count = document.createElement("span");
-    count.textContent = String(items.length);
+    count.textContent = String(dated.length + daily.length);
     head.appendChild(count);
     const list = document.createElement("div");
     list.className = "due-tl";
-    const groups = [];
-    items.forEach(function (g) {
-      const last = groups[groups.length - 1];
+    const datedGroups = [];
+    dated.forEach(function (g) {
+      const last = datedGroups[datedGroups.length - 1];
       if (last && last.date === g.followUpDate) last.items.push(g);
-      else groups.push({ date: g.followUpDate, items: [g] });
+      else datedGroups.push({ date: g.followUpDate, items: [g] });
+    });
+    const groups = datedGroups.filter(function (group) { return group.date < day; });
+    if (daily.length) groups.push({ date: "daily", items: daily });
+    datedGroups.forEach(function (group) {
+      if (group.date >= day) groups.push(group);
     });
     groups.forEach(function (group) {
-      const tone = group.date < day ? "late" : group.date === day ? "today" : group.date.slice(0, 4) !== day.slice(0, 4) ? "far" : "";
+      const tone = group.date === "daily" || group.date === day
+        ? "today"
+        : group.date < day ? "late" : group.date.slice(0, 4) !== day.slice(0, 4) ? "far" : "";
       const node = document.createElement("div");
       node.className = "due-node" + (tone ? " " + tone : "");
       const rail = document.createElement("div");
@@ -3314,14 +3348,18 @@ GB.Board = (function () {
       body.className = "due-node-body";
       const when = document.createElement("div");
       when.className = "due-when";
-      when.textContent = group.date < day
-        ? "逾期 " + formatDateShort(group.date)
-        : group.date === day ? "今天" : formatDateShort(group.date);
+      when.textContent = group.date === "daily"
+        ? "每天"
+        : group.date < day
+          ? "逾期 " + formatDateShort(group.date)
+          : group.date === day ? "今天" : formatDateShort(group.date);
       body.appendChild(when);
       group.items.forEach(function (g) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "due-hit";
+        const top = document.createElement("span");
+        top.className = "due-hit-top";
         const text = document.createElement("span");
         text.className = "due-name";
         text.textContent = g.text;
@@ -3329,13 +3367,20 @@ GB.Board = (function () {
           if (text.scrollWidth > text.clientWidth + 1) text.setAttribute("data-tip", g.text);
           else text.removeAttribute("data-tip");
         });
-        btn.appendChild(text);
+        top.appendChild(text);
         const metaText = [g.category, g.waitingOn ? "依赖 " + g.waitingOn : ""].filter(Boolean).join(" · ");
         if (metaText) {
           const meta = document.createElement("span");
           meta.className = "due-meta";
           meta.textContent = metaText;
-          btn.appendChild(meta);
+          top.appendChild(meta);
+        }
+        btn.appendChild(top);
+        if (g.note) {
+          const note = document.createElement("span");
+          note.className = "due-note";
+          note.textContent = g.note;
+          btn.appendChild(note);
         }
         btn.addEventListener("click", function () { revealGoal(g.id); });
         body.appendChild(btn);
@@ -3615,13 +3660,13 @@ GB.Board = (function () {
 
     const dateCell = document.createElement("td");
     const follow = makeDatePicker(function (iso) {
-      const next = GB.parseDate(iso);
-      if (next === (g.followUpDate || "")) return;
-      g.followUpDate = next;
+      const next = iso === "daily" ? "daily" : GB.parseDate(iso);
+      if (next === followChoice(g)) return;
+      applyFollowChoice(g, next);
       save();
       render();
-    }, null, "选填");
-    follow.set(g.month, g.followUpDate || "");
+    }, null, "选填", true);
+    follow.set(g.month, followChoice(g));
     dateCell.appendChild(follow.el);
 
     const noteCell = document.createElement("td");
@@ -3646,6 +3691,7 @@ GB.Board = (function () {
       if (next === (g.note || "")) return;
       g.note = next;
       save();
+      refreshDueStrip();
     });
     noteCell.appendChild(note);
     requestAnimationFrame(fitNote);
@@ -4503,6 +4549,7 @@ GB.Board = (function () {
       g.note = next;
       save();
       syncMeta(card, g);
+      refreshDueStrip();
     });
 
     const relayoutMenu = function () {
@@ -4592,13 +4639,14 @@ GB.Board = (function () {
     });
 
     const followPicker = makeDatePicker(function (iso) {
-      const next = GB.parseDate(iso);
-      if (next === (g.followUpDate || "")) return;
-      g.followUpDate = next;
+      const next = iso === "daily" ? "daily" : GB.parseDate(iso);
+      if (next === followChoice(g)) return;
+      applyFollowChoice(g, next);
       save();
       syncMeta(card, g);
-    }, relayoutMenu, "选填");
-    followPicker.set(g.month, g.followUpDate || "");
+      refreshDueStrip();
+    }, relayoutMenu, "选填", isPersonal());
+    followPicker.set(g.month, followChoice(g));
 
     const personalFields = isPersonal();
 
@@ -5406,7 +5454,7 @@ GB.Board = (function () {
       const g = blankGoal(item.text, null, i);
       g.category = item.category || "";
       g.waitingOn = item.waitingOn || "";
-      g.followUpDate = item.followUpDate || "";
+      applyFollowChoice(g, item.followDaily ? "daily" : (item.followUpDate || ""));
       g.note = item.note || "";
       g.done = !!item.done;
       return g;

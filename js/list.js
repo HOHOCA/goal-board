@@ -236,6 +236,7 @@ GB.List = (function () {
       if (p.archived) parts.push(["已归档", ""]);
       parts.push(["待办 " + stats.remaining, ""]);
       if (stats.overdue) parts.push(["逾期 " + stats.overdue, "danger"]);
+      if (stats.daily) parts.push(["每天跟 " + stats.daily, "accent"]);
       if (stats.dueWeek > stats.overdue) parts.push(["本周要跟 " + (stats.dueWeek - stats.overdue), "accent"]);
       if (stats.done) parts.push(["已完成 " + stats.done, ""]);
       parts.forEach(function (part, i) {

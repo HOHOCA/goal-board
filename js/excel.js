@@ -689,7 +689,8 @@ GB.Excel = (function () {
         text: GB.parseLine(text, 200),
         category: catName,
         waitingOn: idx.waitingOn >= 0 ? GB.parseLine(row[idx.waitingOn], 40) : "",
-        followUpDate: idx.followUp >= 0 ? excelSerialDate(row[idx.followUp]) : "",
+        followUpDate: idx.followUp >= 0 && String(row[idx.followUp] || "").trim() !== "每天" ? excelSerialDate(row[idx.followUp]) : "",
+        followDaily: idx.followUp >= 0 && String(row[idx.followUp] || "").trim() === "每天",
         note: idx.note >= 0 ? GB.parseNote(row[idx.note]) : "",
         done: idx.status >= 0 ? parseDone(row[idx.status]) : false
       });

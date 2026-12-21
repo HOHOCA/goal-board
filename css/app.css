@@ -3568,9 +3568,7 @@
     .due-hit {
       appearance: none;
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 16px;
-      align-items: center;
+      gap: 2px;
       width: 100%;
       margin: 0 0 4px;
       padding: 6px 8px;
@@ -3581,6 +3579,14 @@
       font: inherit;
       text-align: left;
       cursor: pointer;
+    }
+
+    .due-hit-top {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 16px;
+      align-items: center;
+      min-width: 0;
     }
 
     .due-hit:last-child { margin-bottom: 0; }
@@ -3599,6 +3605,17 @@
       color: var(--muted);
       font-size: 12px;
       white-space: nowrap;
+    }
+
+    .due-note {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      white-space: pre-wrap;
     }
 
     .cat-done-wrap {
