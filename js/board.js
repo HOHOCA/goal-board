@@ -54,6 +54,10 @@ GB.Board = (function () {
   let tableAddMonthPicker = null;
   let menuCloseGuardUntil = 0;
   let calendarViewMonth = "";
+  let dueCalMonth = "";
+  let dueCalSelected = "";
+  let personalStatusFilters = [];
+  let personalCategoryFilters = [];
 
   function uid() {
     return GB.uid();
@@ -73,17 +77,31 @@ GB.Board = (function () {
     empty.className = "search-empty";
     const p = document.createElement("p");
     p.textContent = "无匹配结果";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "icon-btn";
-    btn.textContent = "清空搜索";
-    btn.addEventListener("click", function () {
-      searchQuery = "";
-      const el = document.getElementById("boardSearch");
-      if (el) el.value = "";
-      render();
-    });
-    empty.append(p, btn);
+    empty.appendChild(p);
+    if (searchQuery.trim()) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "icon-btn";
+      btn.textContent = "清空搜索";
+      btn.addEventListener("click", function () {
+        searchQuery = "";
+        const el = document.getElementById("boardSearch");
+        if (el) el.value = "";
+        render();
+      });
+      empty.appendChild(btn);
+    }
+    if (hasPersonalFilter()) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "icon-btn";
+      clear.textContent = "清除筛选";
+      clear.addEventListener("click", function () {
+        clearPersonalFilters();
+        render();
+      });
+      empty.appendChild(clear);
+    }
     return empty;
   }
 
@@ -96,6 +114,34 @@ GB.Board = (function () {
     g.assignees = GB.normalizeAssignees(rows);
     GB.syncAssigneeEffort(g);
     GB.applySchedule(g);
+  }
+
+  function imeBusy(e) {
+    return !!(e && (e.isComposing || e.keyCode === 229));
+  }
+
+  function bindNoteEnter(ta) {
+    ta.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
+      if (e.key !== "Enter" || e.shiftKey) return;
+      e.preventDefault();
+      ta.blur();
+    });
+  }
+
+  function bindLineEnter(input, restore) {
+    input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        input.blur();
+        return;
+      }
+      if (e.key !== "Escape" || typeof restore !== "function") return;
+      e.preventDefault();
+      restore();
+      input.blur();
+    });
   }
 
   function pushPeopleUndo(g) {
@@ -263,6 +309,42 @@ GB.Board = (function () {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return ((g.text || "") + "\n" + (g.note || "") + "\n" + (g.nextAction || "") + "\n" + (g.waitingOn || "") + "\n" + (g.category || "")).toLowerCase().indexOf(q) !== -1;
+  }
+
+  function hasPersonalFilter() {
+    return personalStatusFilters.length + personalCategoryFilters.length > 0;
+  }
+
+  function clearPersonalFilters() {
+    personalStatusFilters = [];
+    personalCategoryFilters = [];
+  }
+
+  function matchesPersonalStatus(g) {
+    if (!personalStatusFilters.length) return true;
+    if (g.done) return false;
+    const day = todayIso();
+    return personalStatusFilters.some(function (key) {
+      if (key === "unscheduled") return !g.followUpDate && !g.followDaily;
+      if (key === "daily") return !!g.followDaily && !g.followUpDate;
+      if (key === "dated") return !!g.followUpDate;
+      if (key === "overdue") return !!g.followUpDate && day > g.followUpDate;
+      return false;
+    });
+  }
+
+  function matchesPersonalCategory(g) {
+    if (!personalCategoryFilters.length) return true;
+    return personalCategoryFilters.indexOf(g.category || "") >= 0;
+  }
+
+  function matchesPersonalFilter(g) {
+    if (!isPersonal()) return true;
+    return matchesPersonalStatus(g) && matchesPersonalCategory(g);
+  }
+
+  function matchesBoard(g) {
+    return matchesSearch(g) && matchesPersonalFilter(g);
   }
 
   function monthHasWork(key) {
@@ -1117,6 +1199,12 @@ GB.Board = (function () {
     });
     input.addEventListener("change", commitInput);
     input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        input.value = "";
+        return;
+      }
       if (e.key !== "Enter") return;
       e.preventDefault();
       commitInput();
@@ -1428,6 +1516,9 @@ GB.Board = (function () {
         }));
         save();
         if (onChange) onChange();
+      });
+      bindLineEnter(days, function () {
+        days.value = seg.days ? String(seg.days) : "";
       });
 
       const picker = makeDatePicker(function (iso) {
@@ -2885,6 +2976,116 @@ GB.Board = (function () {
     if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
+  function closePersonalFilter() {
+    const panel = document.getElementById("personalFilterPanel");
+    const btn = document.getElementById("personalFilterBtn");
+    if (panel) panel.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
+  function togglePersonalFilterValue(list, value) {
+    const idx = list.indexOf(value);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(value);
+  }
+
+  function personalFilterBase() {
+    return goals.filter(function (g) { return !g.done && matchesSearch(g); });
+  }
+
+  function fillPersonalFilterPanel() {
+    const panel = document.getElementById("personalFilterPanel");
+    if (!panel) return;
+    panel.innerHTML = "";
+    const base = personalFilterBase();
+    const day = todayIso();
+    const statusRows = [
+      { key: "unscheduled", label: "未排跟进日", count: base.filter(function (g) { return !g.followUpDate && !g.followDaily; }).length },
+      { key: "daily", label: "每天", count: base.filter(function (g) { return !!g.followDaily && !g.followUpDate; }).length },
+      { key: "dated", label: "有跟进日", count: base.filter(function (g) { return !!g.followUpDate; }).length },
+      { key: "overdue", label: "逾期", count: base.filter(function (g) { return !!g.followUpDate && day > g.followUpDate; }).length }
+    ];
+    const statusHead = document.createElement("div");
+    statusHead.className = "personal-filter-label";
+    statusHead.textContent = "跟进状态";
+    panel.appendChild(statusHead);
+    statusRows.forEach(function (row) {
+      panel.appendChild(makePersonalFilterRow(row.label, row.count, personalStatusFilters.indexOf(row.key) >= 0, function () {
+        togglePersonalFilterValue(personalStatusFilters, row.key);
+        render();
+        openPersonalFilter();
+      }));
+    });
+    const catHead = document.createElement("div");
+    catHead.className = "personal-filter-label";
+    catHead.textContent = "分类";
+    panel.appendChild(catHead);
+    boardCategoryNames().forEach(function (name) {
+      const count = base.filter(function (g) { return name ? g.category === name : !g.category; }).length;
+      panel.appendChild(makePersonalFilterRow(name || "未分类", count, personalCategoryFilters.indexOf(name) >= 0, function () {
+        togglePersonalFilterValue(personalCategoryFilters, name);
+        render();
+        openPersonalFilter();
+      }));
+    });
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "personal-filter-clear";
+    clear.textContent = "清除";
+    clear.addEventListener("click", function (e) {
+      e.stopPropagation();
+      clearPersonalFilters();
+      render();
+      openPersonalFilter();
+    });
+    panel.appendChild(clear);
+  }
+
+  function makePersonalFilterRow(label, count, checked, onToggle) {
+    const row = document.createElement("label");
+    row.className = "personal-filter-row";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = checked;
+    box.addEventListener("change", function (e) {
+      e.stopPropagation();
+      onToggle();
+    });
+    const text = document.createElement("span");
+    text.textContent = label;
+    const num = document.createElement("span");
+    num.className = "personal-filter-count";
+    num.textContent = String(count);
+    row.append(box, text, num);
+    return row;
+  }
+
+  function openPersonalFilter() {
+    const panel = document.getElementById("personalFilterPanel");
+    const btn = document.getElementById("personalFilterBtn");
+    if (!panel || !btn) return;
+    fillPersonalFilterPanel();
+    panel.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+  }
+
+  function syncPersonalFilter() {
+    const wrap = document.getElementById("personalFilter");
+    const btn = document.getElementById("personalFilterBtn");
+    const panel = document.getElementById("personalFilterPanel");
+    if (!wrap || !btn) return;
+    const personal = isPersonal();
+    wrap.hidden = !personal;
+    if (!personal) {
+      closePersonalFilter();
+      return;
+    }
+    const n = personalStatusFilters.length + personalCategoryFilters.length;
+    btn.textContent = n ? "筛选 " + n : "筛选";
+    btn.classList.toggle("is-on", n > 0);
+    if (panel && !panel.hidden) fillPersonalFilterPanel();
+  }
+
   function personalExportPayload() {
     const p = GB.current();
     const names = projectCategories();
@@ -2965,14 +3166,20 @@ GB.Board = (function () {
   }
 
   function makeDoneClearStrip() {
-    const doneItems = goals.filter(function (g) { return g.done; });
+    const searching = !!searchQuery.trim() || hasPersonalFilter();
+    const doneItems = goals.filter(function (g) {
+      return g.done && matchesBoard(g);
+    });
     if (!doneItems.length) return null;
     const wrap = document.createElement("div");
     wrap.className = "cat-done-all";
     const details = document.createElement("details");
     details.className = "cat-done-all-list";
-    details.open = doneAllOpen;
-    details.addEventListener("toggle", function () { doneAllOpen = details.open; });
+    details.open = searching || doneAllOpen;
+    details.addEventListener("toggle", function () {
+      if (searching) return;
+      doneAllOpen = details.open;
+    });
     const summary = document.createElement("summary");
     summary.textContent = "已完成 " + doneItems.length + " 条";
     const body = document.createElement("div");
@@ -3009,7 +3216,9 @@ GB.Board = (function () {
     clear.className = "cat-done-clear";
     clear.textContent = "全部删除";
     clear.addEventListener("click", function () {
-      const items = goals.filter(function (g) { return g.done; });
+      const idSet = {};
+      doneItems.forEach(function (g) { idSet[g.id] = true; });
+      const items = goals.filter(function (g) { return g.done && idSet[g.id]; });
       if (!items.length) return;
       GB.UI.confirm({
         title: "删除全部已完成",
@@ -3018,7 +3227,7 @@ GB.Board = (function () {
         danger: true
       }).then(function (ok) {
         if (!ok) return;
-        const latest = goals.filter(function (g) { return g.done; });
+        const latest = goals.filter(function (g) { return g.done && idSet[g.id]; });
         if (!latest.length) return;
         const ids = {};
         latest.forEach(function (g) { ids[g.id] = true; });
@@ -3186,7 +3395,7 @@ GB.Board = (function () {
       nameInput.setAttribute("aria-label", "新分类名称");
       nameInput.style.width = Math.max(picker.offsetWidth, 140) + "px";
       nameInput.addEventListener("keydown", function (e) {
-        if (e.isComposing || e.keyCode === 229) return;
+        if (imeBusy(e)) return;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
@@ -3227,6 +3436,17 @@ GB.Board = (function () {
       quickAddRevealId = g.id;
       render();
     });
+    input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        input.value = "";
+        return;
+      }
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      form.requestSubmit();
+    });
     row.append(label, input, picker, follow.el);
     form.appendChild(row);
     return form;
@@ -3254,19 +3474,24 @@ GB.Board = (function () {
     board.innerHTML = "";
     const names = boardCategoryNames();
     const shown = names.slice();
-    const loose = goals.filter(function (g) { return matchesSearch(g) && !g.category; });
+    const searching = !!searchQuery.trim();
+    const filtering = searching || hasPersonalFilter();
+    const matched = goals.filter(matchesBoard);
+    const loose = matched.filter(function (g) { return !g.category; });
     if (loose.length && shown.indexOf("") < 0) shown.push("");
-    board.appendChild(makeQuickAdd(names));
+    if (!searching || !matched.length) board.appendChild(makeQuickAdd(names));
     const due = makeDueStrip();
     if (due) board.appendChild(due);
+    revealDueGroup();
     const grid = document.createElement("div");
     grid.className = "cat-grid";
     const doneStrip = makeDoneClearStrip();
     if (doneStrip) grid.appendChild(doneStrip);
     shown.forEach(function (name) {
-      const items = sortGoals(goals.filter(function (g) {
-        return matchesSearch(g) && (name ? g.category === name : !g.category);
+      const items = sortGoals(matched.filter(function (g) {
+        return name ? g.category === name : !g.category;
       }));
+      if (filtering && !items.length) return;
       if (!name && !items.length) return;
       grid.appendChild(makeCategoryBlock(name || "未分类", name, items));
     });
@@ -3281,9 +3506,7 @@ GB.Board = (function () {
       e.preventDefault();
       finishCategoryOrder();
     });
-    if (searchQuery.trim() && !board.querySelector(".card")) {
-      board.appendChild(makeSearchEmpty());
-    }
+    if (filtering && !matched.length) board.appendChild(makeSearchEmpty());
     finishQuickAdd();
   }
 
@@ -3300,19 +3523,117 @@ GB.Board = (function () {
       if (grid) board.insertBefore(next, grid);
       else board.prepend(next);
     }
+    revealDueGroup();
+  }
+
+  function revealDueGroup() {
+    if (!dueCalSelected) return;
+    const group = document.querySelector('.due-group[data-due-group="' + dueCalSelected + '"]');
+    if (group) group.scrollIntoView({ block: "nearest" });
+  }
+
+  function dueMonthValue() {
+    if (!dueCalMonth) dueCalMonth = nowKey();
+    return dueCalMonth;
+  }
+
+  function shiftDueMonth(delta) {
+    const key = dueMonthValue();
+    const y = parseInt(key.slice(0, 4), 10);
+    const m = parseInt(key.slice(5), 10);
+    const next = new Date(y, m - 1 + delta, 1);
+    dueCalMonth = monthKey(next.getFullYear(), next.getMonth() + 1);
+    dueCalSelected = "";
+    refreshDueStrip();
+  }
+
+  function makeDueHit(g, extraMeta) {
+    const wrap = document.createElement("div");
+    wrap.className = "due-hit";
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "due-check";
+    check.title = "标记完成";
+    check.setAttribute("aria-label", "标记完成");
+    check.addEventListener("click", function (e) { e.stopPropagation(); });
+    check.addEventListener("change", function () {
+      pushUndo({ type: "done", id: g.id, prev: g.done });
+      g.done = check.checked;
+      save();
+      render();
+    });
+    const body = document.createElement("button");
+    body.type = "button";
+    body.className = "due-hit-body";
+    const top = document.createElement("span");
+    top.className = "due-hit-top";
+    const text = document.createElement("span");
+    text.className = "due-name";
+    text.textContent = g.text;
+    top.appendChild(text);
+    const metaText = [extraMeta, g.category, g.waitingOn ? "依赖 " + g.waitingOn : ""].filter(Boolean).join(" · ");
+    if (metaText) {
+      const meta = document.createElement("span");
+      meta.className = "due-meta";
+      meta.textContent = metaText;
+      top.appendChild(meta);
+    }
+    body.appendChild(top);
+    if (g.note) {
+      const note = document.createElement("span");
+      note.className = "due-note";
+      note.textContent = g.note;
+      body.appendChild(note);
+    }
+    body.addEventListener("click", function () { revealGoal(g.id); });
+    wrap.append(check, body);
+    return wrap;
+  }
+
+  function makeDueGroup(key, title, items, tone, extraMeta) {
+    const group = document.createElement("div");
+    group.className = "due-group" + (tone ? " " + tone : "") + (dueCalSelected === key ? " is-hot" : "");
+    group.dataset.dueGroup = key;
+    const when = document.createElement("div");
+    when.className = "due-when";
+    when.textContent = title;
+    group.appendChild(when);
+    items.forEach(function (item) {
+      group.appendChild(makeDueHit(item, extraMeta ? extraMeta(item) : ""));
+    });
+    return group;
+  }
+
+  function groupDueByDate(items) {
+    const groups = [];
+    items.forEach(function (g) {
+      const last = groups[groups.length - 1];
+      if (last && last.date === g.followUpDate) last.items.push(g);
+      else groups.push({ date: g.followUpDate, items: [g] });
+    });
+    return groups;
   }
 
   function makeDueStrip() {
     const day = todayIso();
     const dated = goals.filter(function (g) {
-      return !g.done && g.followUpDate && matchesSearch(g);
+      return !g.done && g.followUpDate && matchesBoard(g);
     }).sort(function (a, b) {
       return a.followUpDate < b.followUpDate ? -1 : a.followUpDate > b.followUpDate ? 1 : 0;
     });
     const daily = sortGoals(goals.filter(function (g) {
-      return !g.done && g.followDaily && matchesSearch(g);
+      return !g.done && g.followDaily && matchesBoard(g);
     }));
     if (!dated.length && !daily.length) return null;
+
+    const month = dueMonthValue();
+    const yearNum = parseInt(month.slice(0, 4), 10);
+    const monthNum = parseInt(month.slice(5), 10);
+    const counts = {};
+    dated.forEach(function (g) {
+      counts[g.followUpDate] = (counts[g.followUpDate] || 0) + 1;
+    });
+
     const wrap = document.createElement("section");
     wrap.className = "due-strip";
     const head = document.createElement("h2");
@@ -3320,75 +3641,84 @@ GB.Board = (function () {
     const count = document.createElement("span");
     count.textContent = String(dated.length + daily.length);
     head.appendChild(count);
-    const list = document.createElement("div");
-    list.className = "due-tl";
-    const datedGroups = [];
-    dated.forEach(function (g) {
-      const last = datedGroups[datedGroups.length - 1];
-      if (last && last.date === g.followUpDate) last.items.push(g);
-      else datedGroups.push({ date: g.followUpDate, items: [g] });
+
+    const body = document.createElement("div");
+    body.className = "due-body";
+
+    const cal = document.createElement("div");
+    cal.className = "due-cal";
+    const nav = document.createElement("div");
+    nav.className = "due-cal-nav";
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "icon-btn icon-only";
+    prev.setAttribute("aria-label", "上个月");
+    GB.Icons.set(prev, "caret-left");
+    prev.addEventListener("click", function () { shiftDueMonth(-1); });
+    const label = document.createElement("strong");
+    label.textContent = yearNum + "年" + monthNum + "月";
+    const next = document.createElement("button");
+    next.type = "button";
+    next.className = "icon-btn icon-only";
+    next.setAttribute("aria-label", "下个月");
+    GB.Icons.set(next, "caret-right");
+    next.addEventListener("click", function () { shiftDueMonth(1); });
+    nav.append(prev, label, next);
+
+    const grid = document.createElement("div");
+    grid.className = "due-cal-grid";
+    ["日", "一", "二", "三", "四", "五", "六"].forEach(function (name) {
+      const dow = document.createElement("span");
+      dow.className = "due-cal-dow";
+      dow.textContent = name;
+      grid.appendChild(dow);
     });
-    const groups = datedGroups.filter(function (group) { return group.date < day; });
-    if (daily.length) groups.push({ date: "daily", items: daily });
-    datedGroups.forEach(function (group) {
-      if (group.date >= day) groups.push(group);
-    });
-    groups.forEach(function (group) {
-      const tone = group.date === "daily" || group.date === day
-        ? "today"
-        : group.date < day ? "late" : group.date.slice(0, 4) !== day.slice(0, 4) ? "far" : "";
-      const node = document.createElement("div");
-      node.className = "due-node" + (tone ? " " + tone : "");
-      const rail = document.createElement("div");
-      rail.className = "due-rail";
-      const dot = document.createElement("div");
-      dot.className = "due-dot";
-      rail.appendChild(dot);
-      const body = document.createElement("div");
-      body.className = "due-node-body";
-      const when = document.createElement("div");
-      when.className = "due-when";
-      when.textContent = group.date === "daily"
-        ? "每天"
-        : group.date < day
-          ? "逾期 " + formatDateShort(group.date)
-          : group.date === day ? "今天" : formatDateShort(group.date);
-      body.appendChild(when);
-      group.items.forEach(function (g) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "due-hit";
-        const top = document.createElement("span");
-        top.className = "due-hit-top";
-        const text = document.createElement("span");
-        text.className = "due-name";
-        text.textContent = g.text;
-        text.addEventListener("pointerover", function () {
-          if (text.scrollWidth > text.clientWidth + 1) text.setAttribute("data-tip", g.text);
-          else text.removeAttribute("data-tip");
-        });
-        top.appendChild(text);
-        const metaText = [g.category, g.waitingOn ? "依赖 " + g.waitingOn : ""].filter(Boolean).join(" · ");
-        if (metaText) {
-          const meta = document.createElement("span");
-          meta.className = "due-meta";
-          meta.textContent = metaText;
-          top.appendChild(meta);
-        }
-        btn.appendChild(top);
-        if (g.note) {
-          const note = document.createElement("span");
-          note.className = "due-note";
-          note.textContent = g.note;
-          btn.appendChild(note);
-        }
-        btn.addEventListener("click", function () { revealGoal(g.id); });
-        body.appendChild(btn);
+    const firstDow = new Date(yearNum, monthNum - 1, 1).getDay();
+    const lastDate = new Date(yearNum, monthNum, 0).getDate();
+    for (let i = 0; i < firstDow; i++) {
+      const pad = document.createElement("span");
+      pad.className = "due-cal-pad";
+      pad.setAttribute("aria-hidden", "true");
+      grid.appendChild(pad);
+    }
+    for (let d = 1; d <= lastDate; d++) {
+      const iso = GB.Workdays.ymd(yearNum, monthNum, d);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "due-cal-day";
+      if (iso === day) btn.classList.add("today");
+      if (iso === dueCalSelected) btn.classList.add("is-selected");
+      if (counts[iso] && iso < day) btn.classList.add("late");
+      btn.setAttribute("aria-pressed", iso === dueCalSelected ? "true" : "false");
+      const num = document.createElement("span");
+      num.className = "due-cal-num";
+      num.textContent = String(d);
+      const band = document.createElement("span");
+      band.className = "due-cal-band" + (counts[iso] ? "" : " is-empty");
+      band.textContent = counts[iso] ? String(counts[iso]) : "";
+      btn.append(num, band);
+      btn.setAttribute("aria-label", counts[iso] ? iso + "，" + counts[iso] + " 条跟进" : iso);
+      btn.addEventListener("click", function () {
+        dueCalSelected = dueCalSelected === iso ? "" : iso;
+        refreshDueStrip();
       });
-      node.append(rail, body);
-      list.appendChild(node);
+      grid.appendChild(btn);
+    }
+    cal.append(nav, grid);
+
+    const list = document.createElement("div");
+    list.className = "due-list";
+    groupDueByDate(dated.filter(function (g) { return g.followUpDate < day; })).forEach(function (group) {
+      list.appendChild(makeDueGroup(group.date, "逾期 " + formatDateShort(group.date), group.items, "late"));
     });
-    wrap.append(head, list);
+    if (daily.length) list.appendChild(makeDueGroup("daily", "每天", daily, "today"));
+    groupDueByDate(dated.filter(function (g) { return g.followUpDate >= day; })).forEach(function (group) {
+      const title = group.date === day ? "今天" : formatDateShort(group.date);
+      list.appendChild(makeDueGroup(group.date, title, group.items, group.date === day ? "today" : ""));
+    });
+
+    body.append(cal, list);
+    wrap.append(head, body);
     return wrap;
   }
 
@@ -3615,6 +3945,7 @@ GB.Board = (function () {
       startEdit(task, e);
     });
     task.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         task.blur();
@@ -3648,6 +3979,9 @@ GB.Board = (function () {
     wait.placeholder = "选填";
     wait.setAttribute("aria-label", "依赖项");
     wait.value = g.waitingOn || "";
+    bindLineEnter(wait, function () {
+      wait.value = g.waitingOn || "";
+    });
     wait.addEventListener("change", function () {
       const next = GB.parseLine(wait.value, 40);
       wait.value = next;
@@ -3683,6 +4017,7 @@ GB.Board = (function () {
       note.style.height = note.scrollHeight + "px";
     }
     note.addEventListener("input", fitNote);
+    bindNoteEnter(note);
     note.addEventListener("change", function () {
       const next = GB.parseNote(note.value);
       note.value = next;
@@ -3747,7 +4082,7 @@ GB.Board = (function () {
     bindCategoryBlockDrop(block);
     if (!items.some(function (g) { return !g.done; })) block.classList.add("is-empty");
     const foldKey = category || "";
-    const folded = !searchQuery.trim() && !!catFolded[foldKey];
+    const folded = !searchQuery.trim() && !hasPersonalFilter() && !!catFolded[foldKey];
     if (folded) block.classList.add("is-folded");
     const head = document.createElement("div");
     head.className = "cat-head";
@@ -3852,8 +4187,12 @@ GB.Board = (function () {
       wrap.className = "cat-done-wrap";
       const done = document.createElement("details");
       done.className = "cat-done";
-      done.open = !!catDoneOpen[key];
-      done.addEventListener("toggle", function () { catDoneOpen[key] = done.open; });
+      const searching = !!searchQuery.trim() || hasPersonalFilter();
+      done.open = searching || !!catDoneOpen[key];
+      done.addEventListener("toggle", function () {
+        if (searching) return;
+        catDoneOpen[key] = done.open;
+      });
       const summary = document.createElement("summary");
       summary.textContent = "已完成 " + doneItems.length + " 条";
       const clear = document.createElement("button");
@@ -3919,6 +4258,7 @@ GB.Board = (function () {
     input.maxLength = 12;
     input.addEventListener("click", function (e) { e.stopPropagation(); });
     input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         input.blur();
@@ -4011,6 +4351,7 @@ GB.Board = (function () {
     if (boardMore) boardMore.hidden = personal;
     const personalExport = document.getElementById("personalExport");
     if (personalExport) personalExport.hidden = !personal;
+    syncPersonalFilter();
     const searchEl = document.getElementById("boardSearch");
     if (searchEl) searchEl.placeholder = personal ? "搜索事项、备注" : "搜索目标、备注";
     const cardsBtn = document.getElementById("layoutCards");
@@ -4110,6 +4451,7 @@ GB.Board = (function () {
     text.title = "点击修改";
     text.addEventListener("click", function (e) { startEdit(text, e); });
     text.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         text.blur();
@@ -4143,6 +4485,7 @@ GB.Board = (function () {
     noteInput.setAttribute("aria-label", "备注");
     noteInput.maxLength = 2000;
     noteInput.value = g.note || "";
+    bindNoteEnter(noteInput);
     noteInput.addEventListener("change", function () {
       const next = GB.parseNote(noteInput.value);
       noteInput.value = next;
@@ -4451,6 +4794,7 @@ GB.Board = (function () {
     });
     if (!readonly && !continuation && layout !== "gantt") {
       text.addEventListener("keydown", function (e) {
+        if (imeBusy(e)) return;
         if (e.key === "Enter") {
           e.preventDefault();
           text.blur();
@@ -4542,6 +4886,7 @@ GB.Board = (function () {
     noteInput.rows = 4;
     noteInput.placeholder = "进度、风险、对接人…";
     noteInput.maxLength = 2000;
+    bindNoteEnter(noteInput);
     noteInput.addEventListener("change", function () {
       const next = GB.parseNote(noteInput.value);
       noteInput.value = next;
@@ -4629,6 +4974,9 @@ GB.Board = (function () {
     waitInput.placeholder = "选填，等哪个人或哪份材料";
     waitInput.autocomplete = "off";
     waitInput.value = g.waitingOn || "";
+    bindLineEnter(waitInput, function () {
+      waitInput.value = g.waitingOn || "";
+    });
     waitInput.addEventListener("change", function () {
       const next = GB.parseLine(waitInput.value, 40);
       waitInput.value = next;
@@ -5405,6 +5753,7 @@ GB.Board = (function () {
     });
 
     input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         submitComposer();
@@ -5889,6 +6238,7 @@ GB.Board = (function () {
     input.addEventListener("click", function (e) { e.stopPropagation(); });
     input.addEventListener("mousedown", function (e) { e.stopPropagation(); });
     input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         finish(true);
@@ -5937,6 +6287,8 @@ GB.Board = (function () {
     searchQuery = "";
     const searchEl = document.getElementById("boardSearch");
     if (searchEl) searchEl.value = "";
+    clearPersonalFilters();
+    closePersonalFilter();
     pinnedYear = null;
     undoStack = [];
     goals = project.goals;
@@ -5947,6 +6299,8 @@ GB.Board = (function () {
     ganttZoom = GB.parseGanttZoom(GB.state.ganttZoom);
     tableAddMonthKey = nowKey();
     calendarViewMonth = "";
+    dueCalMonth = "";
+    dueCalSelected = "";
     if (tableAddMonthPicker) tableAddMonthPicker.set(tableAddMonthKey);
     initRange();
     closeMenu();
@@ -6024,12 +6378,27 @@ GB.Board = (function () {
       closeBoardMore();
       document.getElementById("importFile").click();
     });
+    document.getElementById("personalFilterBtn").addEventListener("click", function (e) {
+      e.stopPropagation();
+      const panel = document.getElementById("personalFilterPanel");
+      const willOpen = panel.hidden;
+      closePersonalFilter();
+      closePersonalExport();
+      closeBoardMore();
+      closeMenu();
+      if (!willOpen) return;
+      openPersonalFilter();
+    });
+    document.getElementById("personalFilterPanel").addEventListener("click", function (e) {
+      e.stopPropagation();
+    });
     document.getElementById("personalExportBtn").addEventListener("click", function (e) {
       e.stopPropagation();
       const menu = document.getElementById("personalExportMenu");
       const btn = document.getElementById("personalExportBtn");
       const willOpen = menu.hidden;
       closePersonalExport();
+      closePersonalFilter();
       closeBoardMore();
       closeMenu();
       if (!willOpen) return;
@@ -6191,6 +6560,12 @@ GB.Board = (function () {
       input.focus();
     });
     document.getElementById("tableAddInput").addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.target.value = "";
+        return;
+      }
       if (e.key !== "Enter") return;
       e.preventDefault();
       document.getElementById("tableAddForm").requestSubmit();
@@ -6277,6 +6652,7 @@ GB.Board = (function () {
       if (!e.target.closest("#projSwitch")) closeMenu();
       if (!e.target.closest("#boardMore")) closeBoardMore();
       if (!e.target.closest("#personalExport")) closePersonalExport();
+      if (!e.target.closest("#personalFilter")) closePersonalFilter();
       if (!e.target.closest("#tableCols")) closeTableColsMenu();
       if (!e.target.closest(".col-add-btn") && !e.target.closest(".col-add-form")) {
         closeComposers();
@@ -6287,6 +6663,11 @@ GB.Board = (function () {
       if (e.key === "Escape") {
         if (document.querySelector(".quick-add-menu:not([hidden])")) {
           closeQuickAddMenu();
+          return;
+        }
+        const filterPanel = document.getElementById("personalFilterPanel");
+        if (filterPanel && !filterPanel.hidden) {
+          closePersonalFilter();
           return;
         }
         if (document.querySelector(".cat-more-menu.open")) {

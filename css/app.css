@@ -3510,65 +3510,139 @@
       text-align: center;
     }
 
-    .due-tl {
-      padding: 12px 16px;
+    .due-body {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 16px;
+      padding: 12px;
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-lg);
       background: var(--card);
     }
 
-    .due-node {
+    .due-cal-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .due-cal-nav strong {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .due-cal-grid {
       display: grid;
-      grid-template-columns: 16px minmax(0, 1fr);
-      column-gap: 12px;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 3px;
     }
 
-    .due-rail { position: relative; }
-
-    .due-rail::before {
-      content: "";
-      position: absolute;
-      left: 4px;
-      top: 14px;
-      bottom: -2px;
-      width: 1px;
-      background: var(--border-strong);
+    .due-cal-dow,
+    .due-cal-pad {
+      height: 22px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 22px;
+      text-align: center;
     }
 
-    .due-node:last-child .due-rail::before { display: none; }
-
-    .due-dot {
-      width: 9px;
-      height: 9px;
-      margin-top: 5px;
-      border-radius: 50%;
-      border: 2px solid var(--tertiary);
-      background: var(--card);
-      position: relative;
-      z-index: 1;
+    .due-cal-day {
+      appearance: none;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      height: 42px;
+      padding: 0;
+      overflow: hidden;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
     }
 
-    .due-node.late .due-dot { border-color: var(--danger); background: var(--danger); }
-    .due-node.today .due-dot { border-color: var(--now); background: var(--now); }
-    .due-node.far .due-dot { border-color: var(--border-subtle); }
+    .due-cal-num {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
 
-    .due-node-body { min-width: 0; padding-bottom: 14px; }
-    .due-node:last-child .due-node-body { padding-bottom: 0; }
+    .due-cal-day.today .due-cal-num {
+      color: var(--now);
+      font-weight: 600;
+    }
+
+    .due-cal-day.late .due-cal-num { color: var(--danger); }
+
+    .due-cal-day.is-selected {
+      background: var(--now-soft);
+      box-shadow: inset 0 0 0 1px var(--now);
+    }
+
+    .due-cal-band {
+      height: 14px;
+      background: var(--now);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 14px;
+      text-align: center;
+    }
+
+    .due-cal-day.late .due-cal-band:not(.is-empty) { background: var(--danger); }
+
+    .due-cal-band.is-empty {
+      background: transparent;
+      color: transparent;
+    }
+
+    .due-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+      align-items: start;
+      min-width: 0;
+      max-height: 280px;
+      overflow: auto;
+    }
+
+    .due-group {
+      margin: 0;
+      padding: 4px;
+      border-radius: var(--radius-sm);
+    }
+
+    .due-group.is-hot { background: var(--now-soft); }
 
     .due-when {
-      margin-bottom: 4px;
+      margin: 0 4px 4px;
       color: var(--muted);
       font-size: 12px;
     }
 
-    .due-node.late .due-when { color: var(--danger); }
-    .due-node.today .due-when { color: var(--now); font-weight: 600; }
-    .due-node.far .due-when { color: var(--tertiary); }
+    .due-group.late .due-when { color: var(--danger); }
+    .due-group.today .due-when,
+    .due-group.is-hot .due-when { color: var(--now); font-weight: 600; }
+
+    @media (max-width: 767px) {
+      .due-body {
+        grid-template-columns: 1fr;
+      }
+
+      .due-list {
+        grid-template-columns: 1fr;
+      }
+    }
 
     .due-hit {
-      appearance: none;
       display: grid;
-      gap: 2px;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
       width: 100%;
       margin: 0 0 4px;
       padding: 6px 8px;
@@ -3578,27 +3652,46 @@
       color: inherit;
       font: inherit;
       text-align: left;
+    }
+
+    .due-check {
+      margin: 3px 0 0;
+      accent-color: var(--now);
+      cursor: pointer;
+    }
+
+    .due-hit-body {
+      appearance: none;
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
       cursor: pointer;
     }
 
     .due-hit-top {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto;
-      gap: 16px;
-      align-items: center;
+      gap: 8px;
+      align-items: start;
       min-width: 0;
     }
 
-    .due-hit:last-child { margin-bottom: 0; }
+    .due-group > .due-hit:last-child { margin-bottom: 0; }
 
     .due-hit:hover,
-    .due-hit:focus-visible { background: rgba(0, 0, 0, 0.06); }
+    .due-hit:focus-within { background: rgba(0, 0, 0, 0.06); }
 
     .due-name {
       min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .due-meta {
@@ -3611,11 +3704,8 @@
       color: var(--muted);
       font-size: 12px;
       line-height: 1.45;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
       white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
 
     .cat-done-wrap {
@@ -5137,6 +5227,14 @@
       margin-left: auto;
     }
 
+    .view-board.personal-view .board-header-primary #personalFilter {
+      margin-left: 0;
+    }
+
+    .view-board.personal-view .board-header-primary #personalExport {
+      margin-left: auto;
+    }
+
     .list-brand {
       display: flex;
       flex-direction: column;
@@ -5178,6 +5276,74 @@
 
     #personalImportBtn {
       margin-right: 6px;
+    }
+
+    #personalFilterBtn.is-on {
+      background: var(--now-soft);
+      color: var(--now);
+    }
+
+    .personal-filter-panel {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: auto;
+      min-width: 220px;
+      max-width: 280px;
+      max-height: min(70vh, 420px);
+      overflow: auto;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--float);
+      padding: 8px;
+      z-index: 30;
+    }
+
+    .personal-filter-label {
+      margin: 6px 8px 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .personal-filter-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .personal-filter-row:hover {
+      background: var(--lift);
+    }
+
+    .personal-filter-count {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .personal-filter-clear {
+      appearance: none;
+      display: block;
+      width: 100%;
+      margin-top: 6px;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--now);
+      font: inherit;
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .personal-filter-clear:hover {
+      background: var(--now-soft);
     }
 
     .view-list header .header-more {
@@ -5373,6 +5539,39 @@
         grid-column: 2;
         justify-self: end;
         margin-left: 0;
+      }
+
+      .view-board.personal-view .board-header-primary {
+        display: flex;
+        flex-wrap: wrap;
+        grid-template-columns: none;
+      }
+
+      .view-board.personal-view .board-nav {
+        order: 1;
+        flex: 1 1 auto;
+      }
+
+      .view-board.personal-view #personalExport {
+        order: 2;
+        margin-left: auto;
+      }
+
+      .view-board.personal-view .board-search {
+        order: 3;
+        flex: 1 1 calc(100% - 72px);
+        max-width: none;
+        min-width: 0;
+      }
+
+      .view-board.personal-view #personalFilter {
+        order: 4;
+        margin-left: 0;
+      }
+
+      .view-board.personal-view .personal-filter-panel {
+        left: auto;
+        right: 0;
       }
 
       .view-board .board-search {

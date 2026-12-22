@@ -1,6 +1,10 @@
 GB.List = (function () {
   let titleClickTimer = null;
 
+  function imeBusy(e) {
+    return !!(e && (e.isComposing || e.keyCode === 229));
+  }
+
   function closeCardMenus() {
     document.querySelectorAll(".project-card .proj-menu.open").forEach(function (el) {
       el.classList.remove("open");
@@ -42,6 +46,7 @@ GB.List = (function () {
     input.value = p.name;
     input.addEventListener("click", function (e) { e.stopPropagation(); });
     input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         input.blur();
@@ -67,6 +72,7 @@ GB.List = (function () {
     input.placeholder = "一句话备注";
     input.addEventListener("click", function (e) { e.stopPropagation(); });
     input.addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         input.blur();
@@ -495,6 +501,7 @@ GB.List = (function () {
       if (e.target.id === "createDialog") closeCreate();
     });
     document.getElementById("createName").addEventListener("keydown", function (e) {
+      if (imeBusy(e)) return;
       if (e.key === "Enter") {
         e.preventDefault();
         submitCreate();
@@ -516,6 +523,10 @@ GB.List = (function () {
 })();
 
 GB.People = (function () {
+  function imeBusy(e) {
+    return !!(e && (e.isComposing || e.keyCode === 229));
+  }
+
   function fillRoleSelect(sel, value) {
     if (!sel) return;
     sel.innerHTML = "";
@@ -557,6 +568,19 @@ GB.People = (function () {
         name.type = "text";
         name.maxLength = 20;
         name.value = person.name;
+        name.addEventListener("keydown", function (e) {
+          if (imeBusy(e)) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            name.blur();
+            return;
+          }
+          if (e.key !== "Escape") return;
+          e.preventDefault();
+          e.stopPropagation();
+          name.value = person.name;
+          name.blur();
+        });
         name.addEventListener("change", function () {
           if (!GB.updatePerson(person.id, { name: name.value })) {
             name.value = person.name;
@@ -635,6 +659,21 @@ GB.People = (function () {
   function init() {
     fillRoleSelect(document.getElementById("peopleAddRole"), "dev");
     const form = document.getElementById("peopleAddForm");
+    const addName = document.getElementById("peopleAddName");
+    if (addName) {
+      addName.addEventListener("keydown", function (e) {
+        if (imeBusy(e)) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          addName.value = "";
+          return;
+        }
+        if (e.key !== "Enter" || !form) return;
+        e.preventDefault();
+        form.requestSubmit();
+      });
+    }
     if (form) {
       form.addEventListener("submit", function (e) {
         e.preventDefault();

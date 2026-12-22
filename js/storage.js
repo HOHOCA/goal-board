@@ -47,23 +47,23 @@ window.GB = {
     test: "effortTest"
   },
   SEED: [
-    ["支持医科达后装机", "2026-08"],
-    ["支持 B-II-2 定位器", "2026-08"],
-    ["模型重建优化", "2026-08"],
-    ["专利 3 项（1 产品、1 开发、1 测试）", "2026-08"],
-    ["接中间件新渲染", "2026-09"],
-    ["专利 3 项（1 产品、1 开发、1 测试）", "2026-09"],
-    ["支持 A2~4 定位器", "2026-09"],
-    ["6 月河北四院反馈需求", "2026-09"],
-    ["新版自动勾画一套接入（勾画模型、模板等）", "2026-10"],
-    ["备份还原工具升级", "2026-10"],
-    ["自己审证", "2026-10"],
-    ["专利 4 项（4 开发）", "2026-10"],
-    ["支持非金属施源器", "2026-10"],
-    ["ART 做完整的场景", "2026-11"],
-    ["基于影像设备的在线自适应", "2026-12"],
-    ["生物效应引导版本", "2027-01"],
-    ["WEB 化", "2027-02"]
+    ["完成需求评审", "2026-08"],
+    ["冻结接口字段", "2026-08"],
+    ["补齐主流程用例", "2026-08"],
+    ["专利材料整理", "2026-08"],
+    ["接入新的渲染模块", "2026-09"],
+    ["专利材料整理", "2026-09"],
+    ["样机安装检查", "2026-09"],
+    ["整理现场反馈", "2026-09"],
+    ["联调环境准备", "2026-10"],
+    ["备份还原演练", "2026-10"],
+    ["内部验收", "2026-10"],
+    ["专利材料整理", "2026-10"],
+    ["操作说明初稿", "2026-10"],
+    ["完整走通演示场景", "2026-11"],
+    ["阶段评审材料", "2026-12"],
+    ["问题回归", "2027-01"],
+    ["发布说明草稿", "2027-02"]
   ],
   PERSONAL_CATEGORIES: ["后装", "质子", "电子束", "其他"],
   parseLayout: function (v) {
@@ -1134,7 +1134,7 @@ window.GB = {
     this.releaseBorrowedPersonalCategories();
   },
 
-  personalSeedRows: function () {
+  personalSeedLegacyRows: function () {
     return [
       { category: "后装", text: "后装根据新华要求输出表格", month: "2026-12", note: "数据已拿到，等下周秀斌做计划。", oldNote: "后装。数据已拿到，等下周秀斌做计划。", waitingOn: "秀斌", followUpDate: "2026-12-07" },
       { category: "后装", text: "剂量缩放问题处理", month: "2026-11", note: "", oldNote: "后装" },
@@ -1146,6 +1146,20 @@ window.GB = {
       { category: "电子束", text: "12月底前出好需求文档", month: "2026-12", note: "", oldNote: "电子束", followUpDate: "2026-12-31" },
       { category: "其他", text: "文件流转中开发文档和测试文档都有哪些，都需要哪些输入项作为输入", month: "2026-11", note: "", oldNote: "其他" },
       { category: "其他", text: "关于数据加密和存储的合规性需求，mozi和check已经规划到版本里面。决策结论要求是每个产品都统一要在明年q1落实一样的要求。各位产品负责人都把相关需求规划到各自产品线。", month: "2026-12", note: "", oldNote: "其他", followUpDate: "2027-03-31" }
+    ];
+  },
+
+  personalSeedRows: function () {
+    return [
+      { category: "后装", text: "整理本周评审要带的问题", month: "2026-12", note: "先把接口和验收口径列出来。", waitingOn: "产品", followUpDate: "2026-12-22" },
+      { category: "后装", text: "核对样机到货清单", month: "2026-12", note: "" },
+      { category: "后装", text: "补一版操作说明", month: "2026-11", note: "先写安装和开机检查，细节下周再补。" },
+      { category: "后装", text: "确认培训材料目录", month: "2026-12", note: "" },
+      { category: "质子", text: "预约下周联调时间", month: "2026-12", note: "", waitingOn: "现场" },
+      { category: "电子束", text: "等供应商回传参数表", month: "2026-12", note: "", waitingOn: "供应商", followUpDate: "2026-12-24" },
+      { category: "电子束", text: "核对演示环境账号", month: "2026-12", note: "" },
+      { category: "其他", text: "更新值班安排", month: "2026-12", note: "" },
+      { category: "其他", text: "把会议纪要发到群里", month: "2026-12", note: "", followUpDate: "2026-12-21" }
     ];
   },
 
@@ -1187,7 +1201,7 @@ window.GB = {
       return;
     }
     const byId = {};
-    rows.forEach(function (row, i) { byId[id + "-" + (i + 1)] = row; });
+    this.personalSeedLegacyRows().forEach(function (row, i) { byId[id + "-" + (i + 1)] = row; });
     let changed = false;
     if (!project.personal) {
       project.personal = true;
@@ -1206,7 +1220,7 @@ window.GB = {
     }
     (project.goals || []).forEach(function (g) {
       const row = byId[g.id];
-      if (!row) return;
+      if (!row || g.text !== row.text) return;
       if (!g.category) {
         g.category = row.category;
         changed = true;
@@ -1260,13 +1274,13 @@ window.GB = {
 
   protonGoalRows: function () {
     return [
-      ["支持坐姿质子计划（IBA、P-qure、中科离子、迈胜）", "2026-12"],
-      ["添加组织本领比（SPR）", "2026-12"],
-      ["支持4DCT优化", "2027-01"],
-      ["SFRT", "2027-01"],
-      ["1. ARC计划（动态）", "2027-02"],
-      ["计划精灵", "2027-02"],
-      ["1. 生物效应引导版本（bgid）", "2027-03"]
+      ["样机联调准备", "2026-12"],
+      ["剂量验证清单", "2026-12"],
+      ["接口字段核对", "2027-01"],
+      ["测试环境检查", "2027-01"],
+      ["阶段评审材料", "2027-02"],
+      ["问题回归", "2027-02"],
+      ["发布说明草稿", "2027-03"]
     ];
   },
 
