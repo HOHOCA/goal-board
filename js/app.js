@@ -84,6 +84,24 @@ GB.App = (function () {
         GB.People.close();
         return;
       }
+      const settingsDlg = document.getElementById("parallelDialog");
+      if (settingsDlg && !settingsDlg.hidden) {
+        e.preventDefault();
+        if (GB.Board.closeSettings) GB.Board.closeSettings(false);
+        return;
+      }
+      const versionDlg = document.getElementById("versionDialog");
+      if (versionDlg && !versionDlg.hidden) {
+        e.preventDefault();
+        if (GB.Board.closeVersion) GB.Board.closeVersion();
+        return;
+      }
+      const cardDlg = document.getElementById("cardDialog");
+      if (cardDlg && !cardDlg.hidden) {
+        e.preventDefault();
+        GB.Board.closeCardMenus();
+        return;
+      }
       if (e.target.closest("input, textarea, [contenteditable='true']")) return;
       GB.List.closeMenus();
       GB.Board.closeMenu();

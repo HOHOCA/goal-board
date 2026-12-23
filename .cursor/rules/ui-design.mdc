@@ -1,0 +1,16 @@
+---
+description: 目标看板 UI 更改必须遵循项目设计规范
+alwaysApply: true
+---
+
+# 目标看板 UI 规范
+
+改界面、样式、弹窗、菜单、表单前，先读 `docs/ui-design-spec.md`，并按该规范改。
+
+- 复用现有 token、`.icon-btn`、`.dialog`、`.dialog-lead`、`.settings-tabs`、`.ui-drop`、`.filter-chip`。
+- 主色只用 `--now`；标记色只用于卡片、环节、甘特。
+- `.now-btn` 是描边确定按钮；`.primary` 是实心主按钮；`.danger-btn` 只用于危险确认。
+- 弹窗内的日期、人员、下拉浮层挂到 `body`，层级高于弹窗，点选浮层后外层弹窗保持打开。
+- 项目设置弹窗宽高固定，切换页签或内容变长时只滚动中间区域。
+- 改了 CSS 或 JS 后，更新 `index.html` 里对应的 `?v=`。
+- 规范与代码冲突时，先对齐规范；要改规范，先改 `docs/ui-design-spec.md`。

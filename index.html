@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/app.css?v=20261222b" />
+  <link rel="stylesheet" href="css/app.css?v=20261223e" />
 </head>
 <body>
   <a class="skip-link" href="#viewList" id="skipLink">跳到内容</a>
@@ -62,6 +62,10 @@
           <span class="search-glyph" data-icon="magnifying-glass" aria-hidden="true"></span>
           <input id="boardSearch" type="search" placeholder="搜索目标、备注" autocomplete="off" maxlength="80" />
         </label>
+        <div class="header-more" id="personalQuickAdd" hidden>
+          <button type="button" class="icon-btn" id="personalQuickAddBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="personalQuickAddPanel">记一条</button>
+          <div class="personal-quick-add-panel" id="personalQuickAddPanel" hidden></div>
+        </div>
         <div class="header-more" id="personalFilter" hidden>
           <button type="button" class="icon-btn" id="personalFilterBtn" aria-haspopup="true" aria-expanded="false">筛选</button>
           <div class="personal-filter-panel" id="personalFilterPanel" hidden></div>
@@ -102,20 +106,35 @@
           </div>
           <button type="button" class="icon-btn now-btn" id="nowBtn">本月</button>
         </div>
+        <button type="button" class="icon-btn" id="newVersionBtn">新建版本</button>
         <div class="gantt-zoom" id="ganttZoomNav">
           <button type="button" class="icon-only" id="ganttZoomOut" data-icon="minus" aria-label="缩小时间轴" title="缩小 · Ctrl+滚轮"></button>
           <button type="button" class="icon-only" id="ganttZoomIn" data-icon="plus" aria-label="放大时间轴" title="放大 · Ctrl+滚轮"></button>
         </div>
       </div>
     </header>
-    <div class="board" id="board"></div>
+    <div class="version-rail-wrap" id="versionRailWrap" hidden>
+      <div class="version-rail-hold" id="versionRailHold">版本</div>
+      <div class="version-rail-scroll" id="versionRailScroll">
+        <div class="version-rail" id="versionRail"></div>
+      </div>
+    </div>
+    <div class="board-stage" id="boardStage">
+      <div class="board" id="board"></div>
+      <aside class="version-panel" id="versionPanel" hidden></aside>
+    </div>
+    <div class="version-drag-hint" id="versionDragHint" hidden>
+      <div class="version-drag-chip" id="versionDragChip"></div>
+      <div class="version-drag-guide" id="versionDragGuide"></div>
+    </div>
     <div class="gantt-wrap" id="ganttWrap"></div>
     <div class="table-bar" id="tableBar">
       <div class="table-filters" id="tableFilters">
         <button type="button" class="filter-chip" data-filter="overdue">逾期</button>
+        <button type="button" class="filter-chip" id="tableVersionFilter" hidden>当前版本</button>
         <button type="button" class="filter-chip on" data-filter="thisMonth">本月</button>
         <button type="button" class="filter-chip" data-filter="unscheduled">未排日</button>
-        <button type="button" class="filter-chip" data-filter="noUrl">无需求链接</button>
+        <button type="button" class="filter-chip" data-filter="noUrl">无链接</button>
         <button type="button" class="filter-chip on" data-filter="undone">未完成</button>
       </div>
       <div class="table-cols" id="tableCols">
@@ -139,30 +158,76 @@
     </form>
   </main>
 
+  <div class="dialog-backdrop" id="cardDialog" hidden>
+    <div class="dialog card-dialog" role="dialog" aria-modal="true" aria-labelledby="cardDialogTitle" tabindex="-1">
+      <h2 id="cardDialogTitle">编辑目标</h2>
+      <div class="dialog-body" id="cardDialogBody"></div>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn" id="cardDialogCancel">取消</button>
+        <button type="button" class="icon-btn now-btn" id="cardDialogDone">确定</button>
+      </div>
+    </div>
+  </div>
+
   <div class="dialog-backdrop" id="parallelDialog" hidden>
     <div class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="parallelTitle" tabindex="-1">
       <h2 id="parallelTitle">项目设置</h2>
+      <div class="settings-tabs" id="settingsTabs" role="tablist" aria-label="项目设置分类">
+        <button type="button" class="settings-tab on" id="settingsTabPeople" role="tab" aria-selected="true" aria-controls="settingsPanelPeople" data-settings-tab="people">人员</button>
+        <button type="button" class="settings-tab" id="settingsTabCalendar" role="tab" aria-selected="false" aria-controls="settingsPanelCalendar" data-settings-tab="calendar" tabindex="-1">日历</button>
+        <button type="button" class="settings-tab" id="settingsTabColors" role="tab" aria-selected="false" aria-controls="settingsPanelColors" data-settings-tab="colors" tabindex="-1">颜色</button>
+        <button type="button" class="settings-tab" id="settingsTabLinks" role="tab" aria-selected="false" aria-controls="settingsPanelLinks" data-settings-tab="links" tabindex="-1">链接</button>
+      </div>
       <div class="dialog-body">
-        <section class="dialog-block">
+        <section class="dialog-block" id="settingsPanelPeople" role="tabpanel" aria-labelledby="settingsTabPeople">
           <h3>本项目人员</h3>
           <p class="dialog-lead">勾选本项目可用人员；「默认」会带到新建目标。</p>
           <div id="projectPeopleEditor"></div>
         </section>
-        <section class="dialog-block">
+        <section class="dialog-block" id="settingsPanelCalendar" role="tabpanel" aria-labelledby="settingsTabCalendar" hidden>
           <h3>工作日历</h3>
           <p class="dialog-lead">点选日期切换上班/休息，可恢复法定；仅影响本项目排期。</p>
           <div id="calendarEditor"></div>
         </section>
-        <section class="dialog-block">
+        <section class="dialog-block" id="settingsPanelColors" role="tabpanel" aria-labelledby="settingsTabColors" hidden>
           <h3>环节 / 甘特色</h3>
           <p class="dialog-lead">环节列与甘特条共用此配色；卡片颜色仍单独标记。</p>
           <div id="roleColorEditor"></div>
         </section>
+        <section class="dialog-block" id="settingsPanelLinks" role="tabpanel" aria-labelledby="settingsTabLinks" hidden>
+          <h3>链接名称</h3>
+          <p class="dialog-lead">名称整个项目共用。卡片只显示自己贴过链接的名称。一个名称下面可以贴多条链接。</p>
+          <div id="linkGroupEditor"></div>
+        </section>
       </div>
       <div class="dialog-actions">
-        <button type="button" class="icon-btn now-btn" id="parallelDialogDone">完成</button>
+        <button type="button" class="icon-btn" id="parallelDialogCancel">取消</button>
+        <button type="button" class="icon-btn now-btn" id="parallelDialogDone">确定</button>
       </div>
     </div>
+  </div>
+
+  <div class="dialog-backdrop" id="versionDialog" hidden>
+    <form class="dialog" id="versionForm" role="dialog" aria-modal="true" aria-labelledby="versionTitle">
+      <h2 id="versionTitle">新建版本</h2>
+      <label class="field">
+        <span>版本号</span>
+        <input type="text" id="versionNumber" name="number" placeholder="例如：v2.3" autocomplete="off" maxlength="20" />
+      </label>
+      <div class="field">
+        <span id="versionStartLabel">开始月</span>
+        <div id="versionStartMount"></div>
+      </div>
+      <div class="field">
+        <span id="versionEndLabel">结束月</span>
+        <div id="versionEndMount"></div>
+      </div>
+      <p class="field-error" id="versionError" hidden role="alert">请填写版本号，并保证结束月不早于开始月</p>
+      <div class="dialog-actions">
+        <button type="button" class="icon-btn" id="versionCancel">取消</button>
+        <button type="submit" class="icon-btn now-btn" id="versionSubmit">创建</button>
+      </div>
+    </form>
   </div>
 
   <div class="dialog-backdrop" id="peopleDialog" hidden>
@@ -176,7 +241,8 @@
         <button type="submit" class="icon-btn now-btn">添加</button>
       </form>
       <div class="dialog-actions">
-        <button type="button" class="icon-btn now-btn" id="peopleDialogDone">完成</button>
+        <button type="button" class="icon-btn" id="peopleDialogCancel">取消</button>
+        <button type="button" class="icon-btn now-btn" id="peopleDialogDone">确定</button>
       </div>
     </div>
   </div>
@@ -222,13 +288,14 @@
     </div>
   </div>
 
-  <script src="js/storage.js?v=20261221b"></script>
-  <script src="js/icons.js?v=20261130a"></script>
+  <script src="js/storage.js?v=20261222k"></script>
+  <script src="js/icons.js?v=20261222h"></script>
   <script src="js/ui.js?v=20261215j"></script>
+  <script src="js/drop.js?v=20261223a"></script>
   <script src="js/calendar.js"></script>
-  <script src="js/excel.js?v=20261221a"></script>
-  <script src="js/list.js?v=20261221f"></script>
-  <script src="js/board.js?v=20261222b"></script>
-  <script src="js/app.js"></script>
+  <script src="js/excel.js?v=20261222h"></script>
+  <script src="js/list.js?v=20261223b"></script>
+  <script src="js/board.js?v=20261223d"></script>
+  <script src="js/app.js?v=20261223b"></script>
 </body>
 </html>

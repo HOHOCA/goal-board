@@ -103,7 +103,153 @@ window.GB = {
     if (n > 4) return 4;
     return Math.round(n * 100) / 100;
   },
-  TABLE_HIDEABLE: ["done", "side", "note", "month", "people", "url", "devStart", "testStart", "predDevEnd", "predTestEnd", "color"],
+  TABLE_HIDEABLE: ["done", "side", "note", "month", "version", "people", "url", "devStart", "testStart", "predDevEnd", "predTestEnd", "color"],
+  parseMonthKey: function (s) {
+    const t = String(s || "");
+    return /^\d{4}-\d{2}$/.test(t) ? t : "";
+  },
+
+  parseVersionNumber: function (s) {
+    return String(s || "").replace(/\s+/g, " ").trim().slice(0, 20);
+  },
+
+  VERSION_HUES: ["sky", "sage", "amber", "lilac", "rose"],
+
+  parseVersionHue: function (s) {
+    const hue = String(s || "");
+    return this.VERSION_HUES.indexOf(hue) >= 0 ? hue : "";
+  },
+
+  versionsOverlap: function (a, b) {
+    if (!a || !b) return false;
+    const aStart = this.parseMonthKey(a.startMonth);
+    const aEnd = this.parseMonthKey(a.endMonth);
+    const bStart = this.parseMonthKey(b.startMonth);
+    const bEnd = this.parseMonthKey(b.endMonth);
+    if (!aStart || !aEnd || !bStart || !bEnd) return false;
+    return aStart <= bEnd && bStart <= aEnd;
+  },
+
+  pickVersionHue: function (versions, ver) {
+    const used = {};
+    const self = this;
+    (versions || []).forEach(function (other) {
+      if (!other || (ver && other.id === ver.id)) return;
+      if (!self.versionsOverlap(other, ver)) return;
+      const hue = self.parseVersionHue(other.hue);
+      if (hue) used[hue] = true;
+    });
+    for (let i = 0; i < this.VERSION_HUES.length; i++) {
+      if (!used[this.VERSION_HUES[i]]) return this.VERSION_HUES[i];
+    }
+    return this.VERSION_HUES[0];
+  },
+
+  monthInSpan: function (month, start, end) {
+    const key = this.parseMonthKey(month);
+    const a = this.parseMonthKey(start);
+    const b = this.parseMonthKey(end);
+    if (!key || !a || !b) return false;
+    return key >= a && key <= b;
+  },
+
+  cloneVersions: function (list) {
+    return (Array.isArray(list) ? list : []).map(function (v) {
+      return {
+        id: v.id,
+        number: v.number,
+        startMonth: v.startMonth,
+        endMonth: v.endMonth,
+        hue: v.hue || ""
+      };
+    });
+  },
+
+  normalizeVersions: function (raw) {
+    const self = this;
+    const seenId = {};
+    const seenNumber = {};
+    const out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (row) {
+      const number = self.parseVersionNumber(row && row.number);
+      let start = self.parseMonthKey(row && row.startMonth);
+      let end = self.parseMonthKey(row && row.endMonth);
+      if (!number || !start || !end) return;
+      if (start > end) {
+        const swap = start;
+        start = end;
+        end = swap;
+      }
+      let id = row && row.id ? String(row.id) : self.uid();
+      if (seenId[id]) id = self.uid();
+      if (seenNumber[number]) return;
+      seenId[id] = true;
+      seenNumber[number] = true;
+      out.push({
+        id: id,
+        number: number,
+        startMonth: start,
+        endMonth: end,
+        hue: self.parseVersionHue(row && row.hue)
+      });
+    });
+    out.sort(function (a, b) {
+      if (a.startMonth !== b.startMonth) return a.startMonth < b.startMonth ? -1 : 1;
+      if (a.endMonth !== b.endMonth) return a.endMonth < b.endMonth ? -1 : 1;
+      return a.number < b.number ? -1 : 1;
+    });
+    const placed = [];
+    out.forEach(function (ver) {
+      if (ver.hue && !placed.some(function (other) {
+        return other.hue === ver.hue && self.versionsOverlap(other, ver);
+      })) {
+        placed.push(ver);
+        return;
+      }
+      ver.hue = "";
+    });
+    out.forEach(function (ver) {
+      if (ver.hue) return;
+      ver.hue = self.pickVersionHue(placed, ver);
+      placed.push(ver);
+    });
+    return out;
+  },
+
+  versionById: function (project, id) {
+    const key = String(id || "");
+    if (!key || !project) return null;
+    return (project.versions || []).find(function (v) { return v.id === key; }) || null;
+  },
+
+  versionByNumber: function (project, number) {
+    const key = this.parseVersionNumber(number);
+    if (!key || !project) return null;
+    return (project.versions || []).find(function (v) { return v.number === key; }) || null;
+  },
+
+  goalFitsVersion: function (goal, version) {
+    if (!goal || !version || !goal.month) return false;
+    return this.monthInSpan(goal.month, version.startMonth, version.endMonth);
+  },
+
+  reconcileProjectVersions: function (project) {
+    if (!project || project.personal) {
+      if (project) {
+        project.versions = [];
+        (project.goals || []).forEach(function (g) { g.versionId = ""; });
+      }
+      return project;
+    }
+    project.versions = this.normalizeVersions(project.versions);
+    const self = this;
+    (project.goals || []).forEach(function (g) {
+      const ver = self.versionById(project, g.versionId);
+      if (!ver || !self.goalFitsVersion(g, ver)) g.versionId = "";
+    });
+    return project;
+  },
+
   parseTableHidden: function (v) {
     const allow = {};
     this.TABLE_HIDEABLE.forEach(function (k) { allow[k] = true; });
@@ -166,10 +312,113 @@ window.GB = {
         out.push(url);
       });
     }
+    if (g && Array.isArray(g.links)) {
+      g.links.forEach(function (row) { addRaw(row && row.url); });
+    }
     if (g && Array.isArray(g.cardUrls)) g.cardUrls.forEach(addRaw);
     else if (g && g.cardUrls) addRaw(g.cardUrls);
     if (g && g.cardUrl) addRaw(g.cardUrl);
     return out;
+  },
+
+  parseLinkTitle: function (s) {
+    return this.parseLine(s, 40);
+  },
+
+  parseLinkGroupName: function (s) {
+    const name = this.parseLine(s, 20);
+    return name === "未分组" ? "" : name;
+  },
+
+  normalizeLinkGroups: function (raw) {
+    const self = this;
+    const seenId = {};
+    const seenName = {};
+    const out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (row) {
+      const name = self.parseLinkGroupName(row && (row.name || row));
+      if (!name || seenName[name]) return;
+      let id = row && row.id ? String(row.id) : self.uid();
+      if (seenId[id]) id = self.uid();
+      seenId[id] = true;
+      seenName[name] = true;
+      out.push({ id: id, name: name });
+    });
+    return out;
+  },
+
+  normalizeLinks: function (g) {
+    const seen = Object.create(null);
+    const out = [];
+    const self = this;
+    function add(urlRaw, title, groupId) {
+      self.extractUrls(urlRaw).forEach(function (url) {
+        if (seen[url]) return;
+        seen[url] = true;
+        out.push({
+          url: url,
+          title: self.parseLinkTitle(title),
+          groupId: groupId ? String(groupId) : ""
+        });
+      });
+    }
+    if (g && Array.isArray(g.links)) {
+      g.links.forEach(function (row) {
+        if (!row) return;
+        add(row.url, row.title, row.groupId);
+      });
+      return out;
+    }
+    this.normalizeCardUrls(g).forEach(function (url) {
+      add(url, "", "");
+    });
+    return out;
+  },
+
+  normalizeLinkGroupIds: function (raw, groups) {
+    const allow = {};
+    (groups || []).forEach(function (group) { allow[group.id] = true; });
+    const seen = {};
+    const out = [];
+    (Array.isArray(raw) ? raw : []).forEach(function (id) {
+      const key = String(id || "");
+      if (!key || !allow[key] || seen[key]) return;
+      seen[key] = true;
+      out.push(key);
+    });
+    return out;
+  },
+
+  reconcileGoalLinks: function (g, project) {
+    if (!g) return g;
+    const groups = (project && project.linkGroups) || [];
+    g.links = this.normalizeLinks(g);
+    g.linkGroupIds = this.normalizeLinkGroupIds(g.linkGroupIds, groups);
+    const allow = {};
+    groups.forEach(function (group) { allow[group.id] = true; });
+    g.links.forEach(function (link) {
+      if (link.groupId && !allow[link.groupId]) link.groupId = "";
+      if (link.groupId && g.linkGroupIds.indexOf(link.groupId) < 0) g.linkGroupIds.push(link.groupId);
+    });
+    g.cardUrls = g.links.map(function (link) { return link.url; });
+    if (Object.prototype.hasOwnProperty.call(g, "cardUrl")) delete g.cardUrl;
+    return g;
+  },
+
+  linkGroupById: function (project, id) {
+    const key = String(id || "");
+    if (!key) return null;
+    return ((project && project.linkGroups) || []).find(function (group) {
+      return group.id === key;
+    }) || null;
+  },
+
+  goalLinks: function (g) {
+    return this.normalizeLinks(g);
+  },
+
+  goalHasLinks: function (g) {
+    return this.normalizeCardUrls(g).length > 0;
   },
 
   parseDate: function (s) {
@@ -977,7 +1226,9 @@ window.GB = {
       month: g && g.month ? String(g.month) : null,
       done: !!(g && g.done),
       color: g && g.color ? String(g.color) : "",
-      cardUrls: this.normalizeCardUrls(g),
+      links: this.normalizeLinks(g),
+      linkGroupIds: Array.isArray(g && g.linkGroupIds) ? g.linkGroupIds.map(String) : [],
+      cardUrls: this.normalizeCardUrls({ links: this.normalizeLinks(g) }),
       note: this.parseNote(g && g.note),
       effort: effort.effort,
       effortProd: effort.effortProd,
@@ -995,6 +1246,7 @@ window.GB = {
       followUpDate: this.parseDate(g && g.followUpDate),
       followDaily: !this.parseDate(g && g.followUpDate) && !!(g && g.followDaily),
       category: this.parseCategory(g && g.category),
+      versionId: g && g.versionId ? String(g.versionId) : "",
       order: typeof (g && g.order) === "number" ? g.order : i
     };
     this.syncAssigneeEffort(goal);
@@ -1024,6 +1276,8 @@ window.GB = {
       monthParallel: {},
       planThrough: /^\d{4}-\d{2}$/.test(String(p && p.planThrough || "")) ? p.planThrough : "",
       categories: [],
+      versions: [],
+      linkGroups: [],
       goals: goals
     };
     const allow = {};
@@ -1035,7 +1289,13 @@ window.GB = {
     this.syncProjectRoleCounts(project);
     project.monthParallel = this.normalizeMonthParallel(p && p.monthParallel, goals, project);
     project.categories = project.personal ? this.normalizeCategories(p && p.categories, goals) : [];
-    goals.forEach(function (g) { self.applySchedule(g, project); });
+    project.versions = project.personal ? [] : this.normalizeVersions(p && p.versions);
+    project.linkGroups = project.personal ? [] : this.normalizeLinkGroups(p && p.linkGroups);
+    goals.forEach(function (g) {
+      self.reconcileGoalLinks(g, project);
+      self.applySchedule(g, project);
+    });
+    this.reconcileProjectVersions(project);
     return project;
   },
 
@@ -1047,6 +1307,8 @@ window.GB = {
         month: row[1],
         done: false,
         color: "",
+        links: [],
+        linkGroupIds: [],
         cardUrls: [],
         note: "",
         effort: 0,
@@ -1058,6 +1320,7 @@ window.GB = {
         testStart: "",
         testStartLocked: false,
         side: /专利/.test(row[0]),
+        versionId: "",
         order: i
       };
     });

@@ -89,7 +89,7 @@ GB.Excel = (function () {
     return t === "闲时" || t === "是" || t === "true" || t === "TRUE" || t === "1" || t === "闲";
   }
 
-  function rowToGoal(yearVal, monthVal, text, status, color, link, devStart, testStart, note, effort, effortProd, effortMid, effortDev, effortTest, order, side, nextAction, waitingOn, followUpDate) {
+  function rowToGoal(yearVal, monthVal, text, status, color, link, devStart, testStart, note, effort, effortProd, effortMid, effortDev, effortTest, order, side, nextAction, waitingOn, followUpDate, versionNumber) {
     const title = String(text || "").replace(/\s+/g, " ").trim();
     if (!title) return null;
     const monthStr = String(monthVal || "").trim();
@@ -120,6 +120,10 @@ GB.Excel = (function () {
       month: month,
       done: parseDone(status),
       color: parseColorName(color),
+      links: GB.extractUrls(link).map(function (url) {
+        return { url: url, title: "", groupId: "" };
+      }),
+      linkGroupIds: [],
       cardUrls: GB.extractUrls(link),
       note: GB.parseNote(note),
       effort: parts.effort,
@@ -134,6 +138,8 @@ GB.Excel = (function () {
       nextAction: GB.parseLine(nextAction, 80),
       waitingOn: GB.parseLine(waitingOn, 40),
       followUpDate: GB.parseDate(followUpDate),
+      versionNumber: GB.parseVersionNumber(versionNumber),
+      versionId: "",
       order: order
     };
   }
@@ -168,9 +174,11 @@ GB.Excel = (function () {
         g.followUpDate || ""
       ];
       const links = GB.normalizeCardUrls(g).join("\n");
-      if (!g.month) return ["", "待分配", g.text, g.done ? "已完成" : "未完成", colorName(g.color)].concat(days, [links], dates);
+      const found = GB.versionById(GB.current(), g.versionId);
+      const ver = (found && found.number) || g.versionNumber || "";
+      if (!g.month) return ["", "待分配", ver, g.text, g.done ? "已完成" : "未完成", colorName(g.color)].concat(days, [links], dates);
       const parts = g.month.split("-");
-      return [parts[0], parseInt(parts[1], 10) + "月", g.text, g.done ? "已完成" : "未完成", colorName(g.color)].concat(days, [links], dates);
+      return [parts[0], parseInt(parts[1], 10) + "月", ver, g.text, g.done ? "已完成" : "未完成", colorName(g.color)].concat(days, [links], dates);
     });
   }
 
@@ -308,7 +316,8 @@ GB.Excel = (function () {
       side: header.findIndex(function (h) { return h === "闲时"; }),
       nextAction: header.findIndex(function (h) { return h === "下一步"; }),
       waitingOn: header.findIndex(function (h) { return h === "等谁"; }),
-      followUp: header.findIndex(function (h) { return h === "跟进日"; })
+      followUp: header.findIndex(function (h) { return h === "跟进日"; }),
+      version: header.findIndex(function (h) { return h === "版本"; })
     };
     let start = 0;
     if (idx.text < 0) {
@@ -318,6 +327,7 @@ GB.Excel = (function () {
       idx.status = 3;
       idx.color = 4;
       idx.link = 5;
+      idx.version = -1;
       idx.devStart = -1;
       idx.testStart = -1;
       idx.note = -1;
@@ -347,7 +357,8 @@ GB.Excel = (function () {
         idx.side >= 0 ? row[idx.side] : "",
         idx.nextAction >= 0 ? row[idx.nextAction] : "",
         idx.waitingOn >= 0 ? row[idx.waitingOn] : "",
-        idx.followUp >= 0 ? row[idx.followUp] : ""
+        idx.followUp >= 0 ? row[idx.followUp] : "",
+        idx.version >= 0 ? row[idx.version] : ""
       );
       if (g) next.push(g);
     }
@@ -378,7 +389,7 @@ GB.Excel = (function () {
   }
 
   function buildXlsx(rows) {
-    const header = ["年份", "月份", "目标", "状态", "颜色", "预估工作量", "产品工作量", "中间件工作量", "开发工作量", "测试工作量", "需求卡", "开发开始", "测试开始", "预计开发完", "预计测试完", "备注", "闲时", "人员", "下一步", "等谁", "跟进日"];
+    const header = ["年份", "月份", "版本", "目标", "状态", "颜色", "预估工作量", "产品工作量", "中间件工作量", "开发工作量", "测试工作量", "链接", "开发开始", "测试开始", "预计开发完", "预计测试完", "备注", "闲时", "人员", "下一步", "等谁", "跟进日"];
     const sheetRows = [header].concat(rows).map(function (row, i) {
       const r = i + 1;
       const style = i === 0 ? 1 : 0;

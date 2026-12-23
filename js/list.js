@@ -523,8 +523,29 @@ GB.List = (function () {
 })();
 
 GB.People = (function () {
+  let peopleSnap = null;
+
   function imeBusy(e) {
     return !!(e && (e.isComposing || e.keyCode === 229));
+  }
+
+  function cloneJson(v) {
+    return v == null ? v : JSON.parse(JSON.stringify(v));
+  }
+
+  function takePeopleSnap() {
+    peopleSnap = {
+      people: cloneJson(GB.state.people) || [],
+      projects: cloneJson(GB.state.projects) || []
+    };
+  }
+
+  function restorePeopleSnap() {
+    if (!peopleSnap) return;
+    GB.state.people = cloneJson(peopleSnap.people) || [];
+    GB.state.projects = cloneJson(peopleSnap.projects) || [];
+    peopleSnap = null;
+    GB.save();
   }
 
   function fillRoleSelect(sel, value) {
@@ -537,6 +558,7 @@ GB.People = (function () {
       if (row.key === (value || "dev")) opt.selected = true;
       sel.appendChild(opt);
     });
+    if (GB.Drop) GB.Drop.enhance(sel);
   }
 
   function paint() {
@@ -639,16 +661,20 @@ GB.People = (function () {
     fillRoleSelect(document.getElementById("peopleAddRole"), "dev");
     const name = document.getElementById("peopleAddName");
     if (name) name.value = "";
+    takePeopleSnap();
     paint();
     const wrap = document.getElementById("peopleDialog");
     if (wrap) wrap.hidden = false;
     if (name) name.focus();
   }
 
-  function close() {
+  function close(keep) {
     const wrap = document.getElementById("peopleDialog");
+    if (!keep) restorePeopleSnap();
+    else peopleSnap = null;
     if (wrap) wrap.hidden = true;
     if (GB.Board && GB.Board.refreshPeopleEditors) GB.Board.refreshPeopleEditors();
+    if (!keep && GB.Board && GB.Board.refresh) GB.Board.refresh();
   }
 
   function isOpen() {
@@ -688,12 +714,14 @@ GB.People = (function () {
         paint();
       });
     }
+    const cancel = document.getElementById("peopleDialogCancel");
+    if (cancel) cancel.addEventListener("click", function () { close(false); });
     const done = document.getElementById("peopleDialogDone");
-    if (done) done.addEventListener("click", close);
+    if (done) done.addEventListener("click", function () { close(true); });
     const backdrop = document.getElementById("peopleDialog");
     if (backdrop) {
       backdrop.addEventListener("click", function (e) {
-        if (e.target.id === "peopleDialog") close();
+        if (e.target.id === "peopleDialog") close(false);
       });
     }
   }
