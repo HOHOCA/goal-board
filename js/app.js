@@ -1,4 +1,9 @@
 GB.App = (function () {
+  let paintedDay = "";
+  let dayRollPending = false;
+  let midnightTimer = null;
+  let dayRollRetry = null;
+
   function parseHash() {
     const h = (location.hash || "").replace(/^#/, "");
     const m = h.match(/^\/?p\/([^/]+)/);
@@ -47,12 +52,98 @@ GB.App = (function () {
         GB.touch(p.id);
         show("board");
         GB.Board.open(p);
+        paintedDay = GB.isoToday();
+        dayRollPending = false;
         return;
       }
     }
     GB.currentId = null;
     show("list");
     GB.List.render();
+    paintedDay = GB.isoToday();
+    dayRollPending = false;
+  }
+
+  function isEditing() {
+    const el = document.activeElement;
+    if (!el || el === document.body || el === document.documentElement) return false;
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    return !!el.isContentEditable;
+  }
+
+  function isLayerOpen() {
+    if (document.querySelector(".dialog-backdrop:not([hidden])")) return true;
+    if (document.querySelector(".date-picker.open, .people-pop.open, .parallel-pop.open, .card-menu.open, .proj-menu.open")) return true;
+    if (GB.Drop && GB.Drop.isOpen && GB.Drop.isOpen()) return true;
+    const ids = [
+      "personalQuickAddPanel",
+      "personalFilterPanel",
+      "personalExportMenu",
+      "boardMoreMenu",
+      "listMoreMenu",
+      "tableColsMenu"
+    ];
+    for (let i = 0; i < ids.length; i++) {
+      const el = document.getElementById(ids[i]);
+      if (el && !el.hidden) return true;
+    }
+    return false;
+  }
+
+  function scheduleMidnight() {
+    clearTimeout(midnightTimer);
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+    midnightTimer = setTimeout(checkDayRoll, Math.max(1000, next.getTime() - now.getTime()));
+  }
+
+  function scheduleBusyRetry() {
+    clearTimeout(dayRollRetry);
+    dayRollRetry = setTimeout(checkDayRoll, 400);
+  }
+
+  function applyDayRoll() {
+    const prev = paintedDay;
+    paintedDay = GB.isoToday();
+    dayRollPending = false;
+    const board = document.getElementById("viewBoard");
+    if (board && !board.hidden) {
+      if (GB.Board.rollDay) GB.Board.rollDay(prev);
+    } else {
+      GB.List.render();
+    }
+  }
+
+  function checkDayRoll() {
+    const next = GB.isoToday();
+    if (!paintedDay) paintedDay = next;
+    if (next !== paintedDay) dayRollPending = true;
+    if (!dayRollPending) {
+      scheduleMidnight();
+      return;
+    }
+    if (isEditing() || isLayerOpen()) {
+      scheduleBusyRetry();
+      return;
+    }
+    applyDayRoll();
+    scheduleMidnight();
+  }
+
+  function startDayWatch() {
+    paintedDay = GB.isoToday();
+    scheduleMidnight();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") checkDayRoll();
+    });
+    window.addEventListener("focus", checkDayRoll);
+    window.addEventListener("pageshow", checkDayRoll);
+    document.addEventListener("resume", checkDayRoll);
+    document.addEventListener("focusout", function () {
+      if (dayRollPending) scheduleBusyRetry();
+    });
+    setInterval(checkDayRoll, 30000);
   }
 
   function init() {
@@ -111,6 +202,7 @@ GB.App = (function () {
       GB.Board.closeTableColsMenu();
     });
     route();
+    startDayWatch();
   }
 
   return { init: init, route: route, goList: goList, goBoard: goBoard };

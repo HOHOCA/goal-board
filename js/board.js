@@ -8191,5 +8191,18 @@ GB.Board = (function () {
     render();
   }
 
-  return { init: init, open: open, syncSwitcher: syncSwitcher, closeMenu: closeMenu, closeBoardMore: closeBoardMore, closeCardMenus: closeCardMenus, closeColMenus: closeColMenus, closeTableColsMenu: closeTableColsMenu, startRename: startRename, refreshPeopleEditors: refreshPeopleEditors, refresh: refresh, closeSettings: closeProjectParallelDialog, closeVersion: closeVersionDialog };
+  function rollDay(prevIso) {
+    const prevMonth = String(prevIso || "").slice(0, 7);
+    const prevYear = today.getFullYear();
+    today = new Date();
+    if (year === prevYear) year = today.getFullYear();
+    const nextMonth = nowKey();
+    if (prevMonth && dueCalMonth === prevMonth && nextMonth !== prevMonth) {
+      dueCalMonth = nextMonth;
+      dueCalSelected = "";
+    }
+    refresh();
+  }
+
+  return { init: init, open: open, syncSwitcher: syncSwitcher, closeMenu: closeMenu, closeBoardMore: closeBoardMore, closeCardMenus: closeCardMenus, closeColMenus: closeColMenus, closeTableColsMenu: closeTableColsMenu, startRename: startRename, refreshPeopleEditors: refreshPeopleEditors, refresh: refresh, rollDay: rollDay, closeSettings: closeProjectParallelDialog, closeVersion: closeVersionDialog };
 })();
